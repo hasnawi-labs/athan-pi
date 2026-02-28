@@ -63,13 +63,30 @@ Valid values: `Fajr`, `Dhuhr`, `Asr`, `Maghrib`, `Isha`. The script plays that f
 
 ## Systemd (Linux)
 
-To run Athan Pi as a user service (uses the `.venv` in the repo):
+Uses the `.venv` in the repo. Two install modes:
+
+### Headless / Raspberry Pi (recommended)
+
+User sessions often don’t run on headless Pis, so install a **system** service (runs at boot as user `pi`):
+
+```bash
+sudo ./install.sh --system
+```
+
+| Action   | Command |
+|----------|---------|
+| **Start**  | `sudo systemctl start athan-pi` |
+| **Stop**   | `sudo systemctl stop athan-pi` |
+| **Status** | `sudo systemctl status athan-pi` |
+| **Logs**   | `sudo journalctl -u athan-pi -f` |
+
+Enable at boot: `sudo systemctl enable athan-pi`.
+
+### User service (desktop / logged-in session)
 
 ```bash
 ./install.sh
 ```
-
-Then:
 
 | Action   | Command |
 |----------|---------|
@@ -78,7 +95,8 @@ Then:
 | **Status** | `systemctl --user status athan-pi` |
 | **Logs**   | `journalctl --user -u athan-pi -f` |
 
-To start the service automatically at login: `systemctl --user enable athan-pi`.
+Enable at login: `systemctl --user enable athan-pi`.  
+If you see “No journal files were found” or user service doesn’t start, use the system install above instead.
 
 ## Caching
 

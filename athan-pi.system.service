@@ -1,0 +1,17 @@
+[Unit]
+Description=Athan Pi – prayer times and athan playback
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=INSTALL_USER
+WorkingDirectory=REPO_ROOT
+ExecStart=REPO_ROOT/.venv/bin/python run_athan.py
+Restart=on-failure
+RestartSec=10
+# Optional: set ATHAN_* env vars here or via EnvironmentFile=
+# Environment=ATHAN_CITY=Berlin
+
+[Install]
+WantedBy=multi-user.target
