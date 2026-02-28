@@ -34,6 +34,7 @@ LOG.addHandler(logging.StreamHandler(sys.stdout))
 
 API_BASE = "https://api.aladhan.com/v1/timingsByCity"
 TICK_SECONDS = 5
+PLAY_WINDOW_SECONDS = 15  # Only play if prayer time fell within this window (wiggle room)
 CACHE_FILE = Path(__file__).resolve().parent / ".athan_timings_cache.json"
 
 
@@ -243,6 +244,7 @@ def main() -> None:
             LOG.info("Tick at %s — no next prayer", now.strftime("%H:%M:%S"))
 
         now_time = now.time()
+        window_start = now - timedelta(seconds=PLAY_WINDOW_SECONDS)
         for prayer in PRAYERS:
             if prayer not in timings:
                 continue
@@ -253,6 +255,11 @@ def main() -> None:
                 continue
             key = (today, prayer)
             if key in played:
+                continue
+            # Only play if prayer time fell within the play window (wiggle room)
+            # (don't play prayers that were already in the past when the script started)
+            prayer_dt = datetime.combine(now.date(), t, tzinfo=tz)
+            if prayer_dt <= window_start:
                 continue
             LOG.info("Playing athan: %s", prayer)
             if play_athan(prayer):
