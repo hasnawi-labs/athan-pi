@@ -46,8 +46,19 @@ Edit `config.py` or set environment variables:
 | `ATHAN_METHOD`      | 3               | Calculation method (e.g. Muslim World League) |
 | `ATHAN_TUNE`        | 0,-2,0,0,2,2,0,1,0 | Tune offsets                      |
 | `ATHAN_CALENDAR_METHOD` | UAQ        | Calendar method                      |
+| `ATHAN_TEST_PLAY`       | *(unset)*  | If set to a prayer name (Fajr, Dhuhr, Asr, Maghrib, Isha), play that athan once at startup for testing, then run normally. |
 
 Use a timezone that matches your device’s location (e.g. `Europe/Berlin`) so prayer times align with local time. The API is called with the same timezone.
+
+## Testing
+
+To play a specific athan once at startup (e.g. to check audio), set `ATHAN_TEST_PLAY` to the prayer name:
+
+```bash
+ATHAN_TEST_PLAY=Dhuhr python run_athan.py
+```
+
+Valid values: `Fajr`, `Dhuhr`, `Asr`, `Maghrib`, `Isha`. The script plays that file once, then continues the normal tick loop.
 
 ## Caching
 

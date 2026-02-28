@@ -5,6 +5,7 @@ and play the corresponding audio when each prayer time is reached.
 """
 import json
 import logging
+import os
 import shutil
 import subprocess
 import sys
@@ -203,6 +204,12 @@ def main() -> None:
         sys.exit(1)
     timings = fresh
     last_fetch_date = today
+
+    # Optional: play an arbitrary athan once at startup (for testing)
+    test_prayer = os.environ.get("ATHAN_TEST_PLAY", "").strip()
+    if test_prayer and test_prayer in PRAYERS:
+        LOG.info("Test play (ATHAN_TEST_PLAY=%s): playing %s", test_prayer, test_prayer)
+        play_athan(test_prayer)
 
     while True:
         time.sleep(TICK_SECONDS)
