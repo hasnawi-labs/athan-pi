@@ -13,7 +13,8 @@ Fetches prayer times from the [Aladhan API](https://aladhan.com/prayer-times-api
 
 ```bash
 cd /path/to/athan-pi
-pip install -r requirements.txt
+python -m venv .venv
+.venv/bin/pip install -r requirements.txt
 ```
 
 ## Run
@@ -59,6 +60,25 @@ ATHAN_TEST_PLAY=Dhuhr python run_athan.py
 ```
 
 Valid values: `Fajr`, `Dhuhr`, `Asr`, `Maghrib`, `Isha`. The script plays that file once, then continues the normal tick loop.
+
+## Systemd (Linux)
+
+To run Athan Pi as a user service (uses the `.venv` in the repo):
+
+```bash
+./install.sh
+```
+
+Then:
+
+| Action   | Command |
+|----------|---------|
+| **Start**  | `systemctl --user start athan-pi` |
+| **Stop**   | `systemctl --user stop athan-pi` |
+| **Status** | `systemctl --user status athan-pi` |
+| **Logs**   | `journalctl --user -u athan-pi -f` |
+
+To start the service automatically at login: `systemctl --user enable athan-pi`.
 
 ## Caching
 

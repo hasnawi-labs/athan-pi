@@ -69,10 +69,10 @@ def fetch_timings(for_date: str) -> dict[str, str] | None:
         out = {p: timings[p] for p in PRAYERS if p in timings and timings[p]}
         if len(out) == len(PRAYERS):
             return out
-        LOG.warning("API returned incomplete timings: %s", list(timings.keys()))
+        LOG.warning("⚠️ API returned incomplete timings: %s", list(timings.keys()))
         return out if out else None
     except requests.RequestException as e:
-        LOG.warning("Fetch failed for %s: %s", for_date, e)
+        LOG.warning("⚠️ Fetch failed for %s: %s", for_date, e)
         return None
 
 
@@ -97,7 +97,7 @@ def save_timings_cache(for_date: str, timings: dict[str, str]) -> None:
         with open(CACHE_FILE, "w") as f:
             json.dump({"date": for_date, "timings": timings}, f)
     except OSError as e:
-        LOG.warning("Could not write cache: %s", e)
+        LOG.warning("⚠️ Could not write cache: %s", e)
 
 
 def ensure_timings(for_date: str) -> dict[str, str] | None:
@@ -108,10 +108,10 @@ def ensure_timings(for_date: str) -> dict[str, str] | None:
         return timings
     cached = load_cached_timings()
     if cached and cached[0] == for_date:
-        LOG.info("Using cached timings for %s", for_date)
+        LOG.info("📦 Using cached timings for %s", for_date)
         return cached[1]
     if cached:
-        LOG.warning("Using stale cache for %s (cache date %s)", for_date, cached[0])
+        LOG.warning("⚠️ Using stale cache for %s (cache date %s)", for_date, cached[0])
         return cached[1]
     return None
 
@@ -168,7 +168,7 @@ def play_athan(prayer: str) -> bool:
     """Run ffplay for the prayer's audio file. Return True if played."""
     path = audio_path(prayer)
     if not path.exists():
-        LOG.warning("Audio file missing: %s", path)
+        LOG.warning("⚠️ Audio file missing: %s", path)
         return False
     try:
         subprocess.run(
@@ -176,18 +176,19 @@ def play_athan(prayer: str) -> bool:
             check=True,
             capture_output=True,
         )
+        LOG.info("✅ Finished playing athan: %s", prayer)
         return True
     except FileNotFoundError:
-        LOG.error("ffplay not found. Install ffmpeg (e.g. apt install ffmpeg).")
+        LOG.error("❌ ffplay not found. Install ffmpeg (e.g. apt install ffmpeg).")
         raise
     except subprocess.CalledProcessError as e:
-        LOG.warning("ffplay failed for %s: %s", path, e)
+        LOG.warning("⚠️ ffplay failed for %s: %s", path, e)
         return False
 
 
 def main() -> None:
     if not shutil.which("ffplay"):
-        LOG.error("ffplay not found. Install ffmpeg (e.g. apt install ffmpeg).")
+        LOG.error("❌ ffplay not found. Install ffmpeg (e.g. apt install ffmpeg).")
         sys.exit(1)
 
     tz = get_tz()
@@ -197,10 +198,10 @@ def main() -> None:
 
     # Startup: fetch today's timings
     today = today_str(tz)
-    LOG.info("Fetching timings for %s (%s)", today, TIMEZONE_STRING)
+    LOG.info("📡 Fetching timings for %s (%s)", today, TIMEZONE_STRING)
     fresh = ensure_timings(today)
     if not fresh:
-        LOG.error("No timings available. Exiting.")
+        LOG.error("❌ No timings available. Exiting.")
         sys.exit(1)
     timings = fresh
     last_fetch_date = today
@@ -208,7 +209,7 @@ def main() -> None:
     # Optional: play an arbitrary athan once at startup (for testing)
     test_prayer = os.environ.get("ATHAN_TEST_PLAY", "").strip()
     if test_prayer and test_prayer in PRAYERS:
-        LOG.info("Test play (ATHAN_TEST_PLAY=%s): playing %s", test_prayer, test_prayer)
+        LOG.info("🧪 Test play (ATHAN_TEST_PLAY=%s): playing %s", test_prayer, test_prayer)
         play_athan(test_prayer)
 
     while True:
@@ -218,7 +219,7 @@ def main() -> None:
 
         # Refresh if new day
         if last_fetch_date != today:
-            LOG.info("New day: fetching timings for %s", today)
+            LOG.info("📅 New day: fetching timings for %s", today)
             fresh = ensure_timings(today)
             if fresh:
                 timings = fresh
@@ -242,13 +243,13 @@ def main() -> None:
             else:
                 delta_str = f"{seconds}s"
             LOG.info(
-                "Tick at %s — next prayer: %s in %s",
+                "🕐 Tick at %s — next prayer: %s in %s",
                 now.strftime("%H:%M:%S"),
                 next_name,
                 delta_str,
             )
         else:
-            LOG.info("Tick at %s — no next prayer", now.strftime("%H:%M:%S"))
+            LOG.info("🕐 Tick at %s — no next prayer", now.strftime("%H:%M:%S"))
 
         now_time = now.time()
         window_start = now - timedelta(seconds=PLAY_WINDOW_SECONDS)
@@ -268,7 +269,7 @@ def main() -> None:
             prayer_dt = datetime.combine(now.date(), t, tzinfo=tz)
             if prayer_dt <= window_start:
                 continue
-            LOG.info("Playing athan: %s", prayer)
+            LOG.info("▶️ Playing athan: %s", prayer)
             if play_athan(prayer):
                 played.add(key)
 
