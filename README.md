@@ -48,6 +48,7 @@ Edit `config.py` or set environment variables:
 | `ATHAN_TUNE`        | 0,-2,0,0,2,2,0,1,0 | Tune offsets                      |
 | `ATHAN_CALENDAR_METHOD` | UAQ        | Calendar method                      |
 | `ATHAN_TEST_PLAY`       | *(unset)*  | If set to a prayer name (Fajr, Dhuhr, Asr, Maghrib, Isha), play that athan once at startup for testing, then run normally. |
+| `ATHAN_OVERRIDE_<PRAYER>` | *(unset)*  | Override a prayer time for testing. e.g. `ATHAN_OVERRIDE_DHUHR=14:30` (HH:MM). Prayer names: Fajr, Dhuhr, Asr, Maghrib, Isha. |
 
 Use a timezone that matches your device’s location (e.g. `Europe/Berlin`) so prayer times align with local time. The API is called with the same timezone.
 
@@ -60,6 +61,14 @@ ATHAN_TEST_PLAY=Dhuhr python run_athan.py
 ```
 
 Valid values: `Fajr`, `Dhuhr`, `Asr`, `Maghrib`, `Isha`. The script plays that file once, then continues the normal tick loop.
+
+To trigger playback at a specific time without waiting for real prayer times, override one or more prayer times (HH:MM in local time):
+
+```bash
+ATHAN_OVERRIDE_DHUHR=14:30 python run_athan.py
+```
+
+When the clock reaches 14:30, the Dhuhr athan will play. You can set multiple overrides (e.g. `ATHAN_OVERRIDE_FAJR=10:00 ATHAN_OVERRIDE_DHUHR=10:05`).
 
 ## Systemd (Linux)
 

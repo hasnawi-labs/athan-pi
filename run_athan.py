@@ -116,6 +116,20 @@ def ensure_timings(for_date: str) -> dict[str, str] | None:
     return None
 
 
+def apply_timing_overrides(timings: dict[str, str]) -> None:
+    """Apply ATHAN_OVERRIDE_<PRAYER> env vars (e.g. ATHAN_OVERRIDE_FAJR=10:30) for testing."""
+    for prayer in PRAYERS:
+        key = f"ATHAN_OVERRIDE_{prayer.upper()}"
+        val = os.environ.get(key, "").strip()
+        if not val:
+            continue
+        if parse_time(val) is None:
+            LOG.warning("⚠️ Invalid override %s=%r (use HH:MM)", key, val)
+            continue
+        timings[prayer] = val
+        LOG.info("🧪 Override %s → %s", prayer, val)
+
+
 def parse_time(hh_mm: str) -> dt_time | None:
     """Parse 'HH:MM' to time; return None on error."""
     try:
@@ -204,6 +218,7 @@ def main() -> None:
         LOG.error("❌ No timings available. Exiting.")
         sys.exit(1)
     timings = fresh
+    apply_timing_overrides(timings)
     last_fetch_date = today
 
     # Optional: play an arbitrary athan once at startup (for testing)
@@ -223,6 +238,7 @@ def main() -> None:
             fresh = ensure_timings(today)
             if fresh:
                 timings = fresh
+                apply_timing_overrides(timings)
                 last_fetch_date = today
             # else keep previous timings and retry next tick
 
