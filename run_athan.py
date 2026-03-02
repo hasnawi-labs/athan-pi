@@ -37,6 +37,8 @@ API_BASE = "https://api.aladhan.com/v1/timingsByCity"
 TICK_SECONDS = 5
 PLAY_WINDOW_SECONDS = 15  # Only play if prayer time fell within this window (wiggle room)
 CACHE_FILE = Path(__file__).resolve().parent / ".athan_timings_cache.json"
+COUNTERS_FILE = Path(__file__).resolve().parent / ".athan_counters.json"
+COUNTERS_EPOCH = "28-02-2026"  # Counts are since this date (restart-proof)
 
 
 def get_tz():
@@ -98,6 +100,51 @@ def save_timings_cache(for_date: str, timings: dict[str, str]) -> None:
             json.dump({"date": for_date, "timings": timings}, f)
     except OSError as e:
         LOG.warning("⚠️ Could not write cache: %s", e)
+
+
+def _default_counters() -> dict:
+    """Default counter state: per-prayer and total, since COUNTERS_EPOCH."""
+    return {
+        "since": COUNTERS_EPOCH,
+        "total": 0,
+        **{p: 0 for p in PRAYERS},
+    }
+
+
+def load_counters() -> dict:
+    """Load persisted athan counters; return default dict if missing or invalid."""
+    if not COUNTERS_FILE.exists():
+        return _default_counters()
+    try:
+        with open(COUNTERS_FILE) as f:
+            data = json.load(f)
+    except (json.JSONDecodeError, OSError):
+        return _default_counters()
+    # Ensure all prayer keys and total exist
+    out = _default_counters()
+    out["since"] = data.get("since", COUNTERS_EPOCH)
+    out["total"] = int(data.get("total", 0))
+    for p in PRAYERS:
+        out[p] = int(data.get(p, 0))
+    return out
+
+
+def save_counters(counters: dict) -> None:
+    """Persist athan counters to COUNTERS_FILE."""
+    try:
+        with open(COUNTERS_FILE, "w") as f:
+            json.dump(counters, f, indent=2)
+    except OSError as e:
+        LOG.warning("⚠️ Could not write counters: %s", e)
+
+
+def increment_athan_counter(prayer: str) -> None:
+    """Increment the count for this prayer and total, then persist (restart-proof)."""
+    counters = load_counters()
+    counters[prayer] = counters.get(prayer, 0) + 1
+    counters["total"] = counters.get("total", 0) + 1
+    save_counters(counters)
+    LOG.info("📊 Athan count since %s — %s: %d, total: %d", counters["since"], prayer, counters[prayer], counters["total"])
 
 
 def ensure_timings(for_date: str) -> dict[str, str] | None:
@@ -225,7 +272,8 @@ def main() -> None:
     test_prayer = os.environ.get("ATHAN_TEST_PLAY", "").strip()
     if test_prayer and test_prayer in PRAYERS:
         LOG.info("🧪 Test play (ATHAN_TEST_PLAY=%s): playing %s", test_prayer, test_prayer)
-        play_athan(test_prayer)
+        if play_athan(test_prayer):
+            increment_athan_counter(test_prayer)
 
     while True:
         time.sleep(TICK_SECONDS)
@@ -288,6 +336,7 @@ def main() -> None:
             LOG.info("▶️ Playing athan: %s", prayer)
             if play_athan(prayer):
                 played.add(key)
+                increment_athan_counter(prayer)
 
 
 if __name__ == "__main__":
