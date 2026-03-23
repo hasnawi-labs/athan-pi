@@ -257,6 +257,11 @@ def main() -> None:
     timings: dict[str, str] = {}
     played: set[tuple[str, str]] = set()  # (date_str, prayer)
 
+    # Log all ATHAN_* env vars for debugging
+    athan_env = {k: v for k, v in os.environ.items() if k.startswith("ATHAN_")}
+    if athan_env:
+        LOG.info("🔧 ATHAN_* env vars: %s", athan_env)
+
     # Startup: fetch today's timings
     today = today_str(tz)
     LOG.info("📡 Fetching timings for %s (%s)", today, TIMEZONE_STRING)
