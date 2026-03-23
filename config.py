@@ -26,3 +26,9 @@ ATHAN_AUDIO_DIR = Path(
 
 # Prayer names we play (API keys) and their audio filenames (lowercase + .mp3)
 PRAYERS = ("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
+
+# Prayers to skip (comma-separated, e.g. ATHAN_SKIP=Dhuhr,Asr)
+_skip_raw = os.environ.get("ATHAN_SKIP", "")
+SKIP_PRAYERS: frozenset[str] = frozenset(
+    p.strip() for p in _skip_raw.split(",") if p.strip() in PRAYERS
+)

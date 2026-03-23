@@ -64,6 +64,7 @@ All configuration is via environment variables (see `config.py`):
 | `ATHAN_AUDIO_DIR` | `./athan-audio` | Directory containing MP3 files |
 | `ATHAN_TEST_PLAY` | — | Prayer name to play immediately and exit |
 | `ATHAN_OVERRIDE_<PRAYER>` | — | Override a prayer time (e.g. `ATHAN_OVERRIDE_FAJR=10:00`) |
+| `ATHAN_SKIP` | — | Comma-separated prayers to skip (e.g. `ATHAN_SKIP=Dhuhr,Asr`) |
 
 Prayer names: `Fajr`, `Dhuhr`, `Asr`, `Maghrib`, `Isha`
 

@@ -24,6 +24,7 @@ from config import (
     METHOD,
     PRAYERS,
     SHAFAQ,
+    SKIP_PRAYERS,
     STATE,
     TIMEZONE_STRING,
     TUNE,
@@ -261,6 +262,8 @@ def main() -> None:
     athan_env = {k: v for k, v in os.environ.items() if k.startswith("ATHAN_")}
     if athan_env:
         LOG.info("🔧 ATHAN_* env vars: %s", athan_env)
+    if SKIP_PRAYERS:
+        LOG.info("⏭️ Skipping prayers: %s", sorted(SKIP_PRAYERS))
 
     # Startup: fetch today's timings
     today = today_str(tz)
@@ -323,6 +326,8 @@ def main() -> None:
         now_time = now.time()
         window_start = now - timedelta(seconds=PLAY_WINDOW_SECONDS)
         for prayer in PRAYERS:
+            if prayer in SKIP_PRAYERS:
+                continue
             if prayer not in timings:
                 continue
             t = parse_time(timings[prayer])
