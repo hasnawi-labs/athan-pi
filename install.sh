@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install systemd unit for Athan Pi (uses .venv in repo root).
+# Install systemd unit for Athan Pi (stdlib only, runs on the system python3).
 # Run from the athan-pi repo root: ./install.sh [--system]
 #
 #   ./install.sh         → user unit (~/.config/systemd/user/)
@@ -16,9 +16,9 @@ if [[ "${1:-}" == "--system" ]]; then
   SYSTEM_INSTALL=true
 fi
 
-if [[ ! -d "$REPO_ROOT/.venv" ]]; then
-  echo "Error: .venv not found at $REPO_ROOT/.venv"
-  echo "Create it with: python -m venv .venv && .venv/bin/pip install -r requirements.txt"
+if [[ ! -f "$REPO_ROOT/prayer-times.json" ]]; then
+  echo "Error: prayer-times.json not found in $REPO_ROOT"
+  echo "Generate it with: python3 tools/extract_prayer_times.py <screenshots>"
   exit 1
 fi
 

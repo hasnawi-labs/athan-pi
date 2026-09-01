@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Self-check: python3 test_athan.py"""
+import datetime
+import json
+import os
+from zoneinfo import ZoneInfo
+
+from config import PRAYERS, TIMES_FILE
+from run_athan import load_prayer_times, next_prayer_and_delta, parse_time, timings_for
+
+TZ = ZoneInfo("Europe/Berlin")
+
+
+def minutes(hhmm):
+    h, m = hhmm.split(":")
+    return int(h) * 60 + int(m)
+
+
+def test_times_file():
+    """The shipped table must be complete, ordered and gap-free."""
+    times = json.load(open(TIMES_FILE))["times"]
+    days = sorted(times)
+    for day in days:
+        entry = times[day]
+        assert set(entry) == set(PRAYERS), f"{day}: {entry}"
+        order = [minutes(entry[p]) for p in PRAYERS]
+        assert order == sorted(order), f"{day} out of order: {entry}"
+        assert all(parse_time(t) for t in entry.values()), f"{day}: unparsable time"
+    for a, b in zip(days, days[1:]):
+        gap = datetime.date.fromisoformat(b) - datetime.date.fromisoformat(a)
+        assert gap.days == 1, f"gap between {a} and {b}"
+    print(f"  ✓ {len(days)} days, {days[0]} → {days[-1]}")
+
+
+def test_lookup_and_overrides():
+    times = load_prayer_times()
+    day = min(times)
+    assert timings_for(times, "1999-01-01") is None
+    assert timings_for(times, day) == times[day]
+
+    os.environ["ATHAN_OVERRIDE_FAJR"] = "10:00"
+    try:
+        assert timings_for(times, day)["Fajr"] == "10:00"
+        assert times[day]["Fajr"] != "10:00", "override leaked into the loaded table"
+    finally:
+        del os.environ["ATHAN_OVERRIDE_FAJR"]
+    print("  ✓ lookup + overrides")
+
+
+def test_next_prayer():
+    today = {"Fajr": "06:00", "Dhuhr": "12:00", "Asr": "15:00",
+             "Maghrib": "17:00", "Isha": "19:00"}
+    tomorrow = dict(today, Fajr="05:58")
+    day = datetime.date(2026, 1, 15)
+
+    at = lambda h, m: datetime.datetime.combine(day, datetime.time(h, m), tzinfo=TZ)
+    assert next_prayer_and_delta(at(5, 0), today, TZ, tomorrow) == (
+        "Fajr", datetime.timedelta(hours=1))
+    assert next_prayer_and_delta(at(12, 30), today, TZ, tomorrow) == (
+        "Asr", datetime.timedelta(hours=2, minutes=30))
+    # After Isha it rolls over to tomorrow's Fajr, not today's.
+    assert next_prayer_and_delta(at(20, 0), today, TZ, tomorrow) == (
+        "Fajr", datetime.timedelta(hours=9, minutes=58))
+    # No data for tomorrow: nothing to announce rather than a wrong time.
+    assert next_prayer_and_delta(at(20, 0), today, TZ, None) == (None, None)
+    print("  ✓ next prayer + midnight rollover")
+
+
+if __name__ == "__main__":
+    test_times_file()
+    test_lookup_and_overrides()
+    test_next_prayer()
+    print("all good ✅")

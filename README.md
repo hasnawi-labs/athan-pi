@@ -1,21 +1,40 @@
 # athan-pi
 
-Fetches prayer times from the [Aladhan API](https://aladhan.com/prayer-times-api) and plays the corresponding athan audio at Fajr, Dhuhr, Asr, Maghrib, and Isha.
+Plays the athan at Fajr, Dhuhr, Asr, Maghrib, and Isha. Prayer times come from
+`prayer-times.json`, a full year extracted from IslamicFinder screenshots — no
+API, no network, no dependencies.
 
 ## Requirements
 
-- **Python 3.9+** (for `zoneinfo`)
+- **Python 3.9+** (for `zoneinfo`) — standard library only
 - **ffmpeg** (for `ffplay`). Install e.g.:
   - Debian/Ubuntu: `sudo apt install ffmpeg`
   - macOS: `brew install ffmpeg`
 
-## Setup
+## Prayer times
+
+`prayer-times.json` holds one entry per day:
+
+```json
+"2026-09-01": {"Fajr": "04:08", "Dhuhr": "13:07", "Asr": "16:51", "Maghrib": "19:57", "Isha": "21:58"}
+```
+
+Times are local wall-clock, so DST is already baked in. The file ships with all
+of 2026 for Berlin (Muslim World League); the app warns during startup once
+fewer than 30 days remain.
+
+To regenerate it — for a new year or another city — save the monthly tables from
+[IslamicFinder](https://www.islamicfinder.org/prayer-times/) (one screenshot per
+month) and run, **on macOS**:
 
 ```bash
-cd /path/to/athan-pi
-python -m venv .venv
-.venv/bin/pip install -r requirements.txt
+python3 tools/extract_prayer_times.py ~/Downloads/Athan/*.PNG -o prayer-times.json
 ```
+
+The tool OCRs the screenshots with the macOS Vision framework and checks every
+row against the real calendar (weekday, day-of-month, row count), so a misread
+digit fails loudly instead of silently shifting a month. Day-to-day jumps larger
+than a few minutes are reported as warnings to eyeball against the image.
 
 ## Run
 
@@ -27,9 +46,9 @@ python run_athan.py
 
 The script will:
 
-1. Fetch today’s timings from the API on startup.
+1. Load `prayer-times.json` and log today’s timings on startup.
 2. Every 5 seconds, check the current time; when it reaches a prayer time, play the matching file from `athan-audio/` once via `ffplay -nodisp -autoexit <file>`.
-3. Refresh timings once per calendar day (on the first tick after midnight) so the new day’s times are ready before Fajr.
+3. Switch to the new day’s times on the first tick after midnight, so they’re ready before Fajr.
 
 Audio files expected in `athan-audio/`: `fajr.mp3`, `dhuhr.mp3`, `asr.mp3`, `maghrib.mp3`, `isha.mp3`.
 
@@ -39,18 +58,14 @@ Edit `config.py` or set environment variables:
 
 | Variable            | Default         | Description                          |
 |---------------------|-----------------|--------------------------------------|
-| `ATHAN_CITY`        | Berlin          | City for API                         |
-| `ATHAN_COUNTRY`     | DE              | Country code                         |
-| `ATHAN_STATE`       | Berlin          | State/region                         |
-| `ATHAN_TIMEZONE`    | Europe/Berlin   | Timezone for “now” and API times     |
+| `ATHAN_TIMEZONE`    | Europe/Berlin   | Timezone the prayer times are in     |
+| `ATHAN_TIMES_FILE`  | `./prayer-times.json` | Extracted prayer times         |
 | `ATHAN_AUDIO_DIR`   | `./athan-audio` | Directory containing the .mp3 files  |
-| `ATHAN_METHOD`      | 3               | Calculation method (e.g. Muslim World League) |
-| `ATHAN_TUNE`        | 0,-2,0,0,2,2,0,1,0 | Tune offsets                      |
-| `ATHAN_CALENDAR_METHOD` | UAQ        | Calendar method                      |
+| `ATHAN_SKIP`        | *(unset)*       | Comma-separated prayers to skip, e.g. `ATHAN_SKIP=Dhuhr,Asr` |
 | `ATHAN_TEST_PLAY`       | *(unset)*  | If set to a prayer name (Fajr, Dhuhr, Asr, Maghrib, Isha), play that athan once at startup for testing, then run normally. |
 | `ATHAN_OVERRIDE_<PRAYER>` | *(unset)*  | Override a prayer time for testing. e.g. `ATHAN_OVERRIDE_DHUHR=14:30` (HH:MM). Prayer names: Fajr, Dhuhr, Asr, Maghrib, Isha. |
 
-Use a timezone that matches your device’s location (e.g. `Europe/Berlin`) so prayer times align with local time. The API is called with the same timezone.
+Use the timezone the prayer times were generated for (e.g. `Europe/Berlin`), so “now” is compared against the same wall clock.
 
 ## Testing
 
@@ -72,7 +87,7 @@ When the clock reaches 14:30, the Dhuhr athan will play. You can set multiple ov
 
 ## Systemd (Linux)
 
-Uses the `.venv` in the repo. Two install modes:
+Runs on the system `python3` — no virtualenv. Two install modes:
 
 ### Headless / Raspberry Pi (recommended)
 
@@ -107,6 +122,11 @@ Enable at boot: `sudo systemctl enable athan-pi`.
 Enable at login: `systemctl --user enable athan-pi`.  
 If you see “No journal files were found” or user service doesn’t start, use the system install above instead.
 
-## Caching
+## Self-check
 
-If the API is unavailable, the script uses the last successful response from `.athan_timings_cache.json` (created in the repo root). This file is gitignored.
+```bash
+python3 test_athan.py
+```
+
+Validates the shipped table (complete, ordered, gap-free) and the scheduling
+logic, including the rollover to tomorrow’s Fajr after Isha.

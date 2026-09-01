@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """
-Athan Pi: fetch prayer times from Aladhan API, tick every 5 seconds,
-and play the corresponding audio when each prayer time is reached.
+Athan Pi: read prayer times from prayer-times.json (extracted from IslamicFinder
+screenshots, see tools/extract_prayer_times.py), tick every 5 seconds, and play
+the corresponding audio when each prayer time is reached. Fully offline.
 """
+from __future__ import annotations
+
 import json
 import logging
 import os
@@ -14,30 +17,21 @@ from datetime import datetime, timedelta, time as dt_time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import requests
-
 from config import (
     ATHAN_AUDIO_DIR,
-    CALENDAR_METHOD,
-    CITY,
-    COUNTRY,
-    METHOD,
     PRAYERS,
-    SHAFAQ,
     SKIP_PRAYERS,
-    STATE,
+    TIMES_FILE,
     TIMEZONE_STRING,
-    TUNE,
 )
 
 LOG = logging.getLogger("athan")
 LOG.setLevel(logging.INFO)
 LOG.addHandler(logging.StreamHandler(sys.stdout))
 
-API_BASE = "https://api.aladhan.com/v1/timingsByCity"
 TICK_SECONDS = 5
 PLAY_WINDOW_SECONDS = 15  # Only play if prayer time fell within this window (wiggle room)
-CACHE_FILE = Path(__file__).resolve().parent / ".athan_timings_cache.json"
+LOW_DATA_DAYS = 30  # Warn at startup when the table is about to run out
 COUNTERS_FILE = Path(__file__).resolve().parent / ".athan_counters.json"
 COUNTERS_EPOCH = "28-02-2026"  # Counts are since this date (restart-proof)
 
@@ -46,61 +40,24 @@ def get_tz():
     return ZoneInfo(TIMEZONE_STRING)
 
 
-def today_str(tz: ZoneInfo) -> str:
-    """Current date in configured TZ as DD-MM-YYYY."""
-    return datetime.now(tz).strftime("%d-%m-%Y")
-
-
-def fetch_timings(for_date: str) -> dict[str, str] | None:
-    """Fetch timings for given date (DD-MM-YYYY). Returns dict of prayer -> HH:MM or None."""
-    params = {
-        "city": CITY,
-        "country": COUNTRY,
-        "state": STATE,
-        "method": METHOD,
-        "shafaq": SHAFAQ,
-        "tune": TUNE,
-        "timezonestring": TIMEZONE_STRING,
-        "calendarMethod": CALENDAR_METHOD,
-    }
-    url = f"{API_BASE}/{for_date}"
+def load_prayer_times() -> dict[str, dict[str, str]]:
+    """Load {YYYY-MM-DD: {prayer: 'HH:MM'}} from TIMES_FILE. Exits if unusable."""
     try:
-        r = requests.get(url, params=params, timeout=15)
-        r.raise_for_status()
-        data = r.json()
-        timings = data.get("data", {}).get("timings", {})
-        out = {p: timings[p] for p in PRAYERS if p in timings and timings[p]}
-        if len(out) == len(PRAYERS):
-            return out
-        LOG.warning("⚠️ API returned incomplete timings: %s", list(timings.keys()))
-        return out if out else None
-    except requests.RequestException as e:
-        LOG.warning("⚠️ Fetch failed for %s: %s", for_date, e)
-        return None
-
-
-def load_cached_timings() -> tuple[str, dict[str, str]] | None:
-    """Return (cached_date, timings) or None."""
-    if not CACHE_FILE.exists():
-        return None
-    try:
-        with open(CACHE_FILE) as f:
-            obj = json.load(f)
-        d = obj.get("date")
-        t = obj.get("timings")
-        if d and t and isinstance(t, dict):
-            return (d, {k: v for k, v in t.items() if k in PRAYERS})
-    except (json.JSONDecodeError, OSError):
-        pass
-    return None
-
-
-def save_timings_cache(for_date: str, timings: dict[str, str]) -> None:
-    try:
-        with open(CACHE_FILE, "w") as f:
-            json.dump({"date": for_date, "timings": timings}, f)
-    except OSError as e:
-        LOG.warning("⚠️ Could not write cache: %s", e)
+        with open(TIMES_FILE) as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError) as e:
+        LOG.error("❌ Could not read prayer times from %s: %s", TIMES_FILE, e)
+        sys.exit(1)
+    times = data.get("times")
+    if not isinstance(times, dict) or not times:
+        LOG.error("❌ No 'times' entries in %s", TIMES_FILE)
+        sys.exit(1)
+    LOG.info(
+        "📖 Loaded %d days (%s → %s) for %s, %s",
+        len(times), min(times), max(times),
+        data.get("location", "?"), data.get("method", "?"),
+    )
+    return times
 
 
 def _default_counters() -> dict:
@@ -148,20 +105,17 @@ def increment_athan_counter(prayer: str) -> None:
     LOG.info("📊 Athan count since %s — %s: %d, total: %d", counters["since"], prayer, counters[prayer], counters["total"])
 
 
-def ensure_timings(for_date: str) -> dict[str, str] | None:
-    """Get timings for date: fetch from API; on failure use cache if same date."""
-    timings = fetch_timings(for_date)
-    if timings:
-        save_timings_cache(for_date, timings)
-        return timings
-    cached = load_cached_timings()
-    if cached and cached[0] == for_date:
-        LOG.info("📦 Using cached timings for %s", for_date)
-        return cached[1]
-    if cached:
-        LOG.warning("⚠️ Using stale cache for %s (cache date %s)", for_date, cached[0])
-        return cached[1]
-    return None
+def timings_for(all_times: dict, day: str) -> dict[str, str] | None:
+    """Timings for a YYYY-MM-DD date, with ATHAN_OVERRIDE_* applied. None if unknown."""
+    entry = all_times.get(day)
+    if not entry:
+        return None
+    timings = {p: entry[p] for p in PRAYERS if entry.get(p)}
+    missing = [p for p in PRAYERS if p not in timings]
+    if missing:
+        LOG.warning("⚠️ %s has no time for: %s", day, ", ".join(missing))
+    apply_timing_overrides(timings)
+    return timings
 
 
 def apply_timing_overrides(timings: dict[str, str]) -> None:
@@ -190,9 +144,9 @@ def parse_time(hh_mm: str) -> dt_time | None:
 
 
 def next_prayer_and_delta(
-    now: datetime, timings: dict[str, str], tz: ZoneInfo
+    now: datetime, timings: dict[str, str], tz: ZoneInfo, tomorrow_timings: dict[str, str] | None
 ) -> tuple[str | None, timedelta | None]:
-    """Return (next_prayer_name, time_until) or (None, None). Next prayer is the next one after now today, or Fajr tomorrow if all passed."""
+    """Return (next_prayer_name, time_until) or (None, None). Next prayer is the next one after now today, or the first one tomorrow if all passed."""
     if not timings:
         return (None, None)
     today = now.date()
@@ -211,13 +165,12 @@ def next_prayer_and_delta(
         if slot_dt > now:
             return (prayer, slot_dt - now)
     # All passed today; next is Fajr tomorrow
-    if "Fajr" not in timings:
+    if not tomorrow_timings or "Fajr" not in tomorrow_timings:
         return (None, None)
-    t = parse_time(timings["Fajr"])
+    t = parse_time(tomorrow_timings["Fajr"])
     if t is None:
         return (None, None)
-    tomorrow = today + timedelta(days=1)
-    fajr_dt = datetime.combine(tomorrow, t, tzinfo=tz)
+    fajr_dt = datetime.combine(today + timedelta(days=1), t, tzinfo=tz)
     return ("Fajr", fajr_dt - now)
 
 
@@ -254,8 +207,7 @@ def main() -> None:
         sys.exit(1)
 
     tz = get_tz()
-    last_fetch_date: str | None = None
-    timings: dict[str, str] = {}
+    all_times = load_prayer_times()
     played: set[tuple[str, str]] = set()  # (date_str, prayer)
 
     # Log all ATHAN_* env vars for debugging
@@ -265,16 +217,21 @@ def main() -> None:
     if SKIP_PRAYERS:
         LOG.info("⏭️ Skipping prayers: %s", sorted(SKIP_PRAYERS))
 
-    # Startup: fetch today's timings
-    today = today_str(tz)
-    LOG.info("📡 Fetching timings for %s (%s)", today, TIMEZONE_STRING)
-    fresh = ensure_timings(today)
-    if not fresh:
-        LOG.error("❌ No timings available. Exiting.")
+    now = datetime.now(tz)
+    today = now.date().isoformat()
+    timings = timings_for(all_times, today)
+    if not timings:
+        LOG.error("❌ %s is not in %s — regenerate it with tools/extract_prayer_times.py",
+                  today, TIMES_FILE)
         sys.exit(1)
-    timings = fresh
-    apply_timing_overrides(timings)
-    last_fetch_date = today
+    LOG.info("🕌 Today (%s): %s", today, timings)
+    tomorrow_timings = timings_for(all_times, (now.date() + timedelta(days=1)).isoformat())
+    days_left = (datetime.fromisoformat(max(all_times)).date()
+                 - datetime.fromisoformat(today).date()).days
+    if days_left < LOW_DATA_DAYS:
+        LOG.warning("⚠️ Prayer times run out in %d days (last: %s). Add next year's screenshots.",
+                    days_left, max(all_times))
+    last_day = today
 
     # Optional: play an arbitrary athan once at startup (for testing)
     test_prayer = os.environ.get("ATHAN_TEST_PLAY", "").strip()
@@ -286,24 +243,23 @@ def main() -> None:
     while True:
         time.sleep(TICK_SECONDS)
         now = datetime.now(tz)
-        today = today_str(tz)
+        today = now.date().isoformat()
 
-        # Refresh if new day
-        if last_fetch_date != today:
-            LOG.info("📅 New day: fetching timings for %s", today)
-            fresh = ensure_timings(today)
-            if fresh:
-                timings = fresh
-                apply_timing_overrides(timings)
-                last_fetch_date = today
-            # else keep previous timings and retry next tick
-
-        # Only play when we have today's timings
-        if last_fetch_date != today or not timings:
+        # Roll over to the new day's timings
+        if last_day != today:
+            LOG.info("📅 New day: %s", today)
+            timings = timings_for(all_times, today)
+            tomorrow_timings = timings_for(
+                all_times, (now.date() + timedelta(days=1)).isoformat()
+            )
+            last_day = today
+            if not timings:
+                LOG.error("❌ No prayer times for %s — regenerate %s", today, TIMES_FILE)
+        if not timings:
             continue
 
         # Log tick and time until next prayer
-        next_name, delta = next_prayer_and_delta(now, timings, tz)
+        next_name, delta = next_prayer_and_delta(now, timings, tz, tomorrow_timings)
         if delta is not None and next_name is not None:
             total_secs = int(delta.total_seconds())
             hours, remainder = divmod(total_secs, 3600)

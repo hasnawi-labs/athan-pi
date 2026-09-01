@@ -202,7 +202,6 @@ cython_debug/
 .cursorindexingignore
 
 # Athan Pi
-.athan_timings_cache.json
 .athan_counters.json
 
 # Marimo

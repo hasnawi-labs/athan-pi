@@ -1,7 +1,6 @@
 """
-Configuration for Athan Pi: location, API parameters, and paths.
-Override via environment: ATHAN_CITY, ATHAN_COUNTRY, ATHAN_STATE, ATHAN_TIMEZONE,
-ATHAN_AUDIO_DIR, etc.
+Configuration for Athan Pi: timezone, prayer times file, and audio paths.
+Override via environment: ATHAN_TIMEZONE, ATHAN_TIMES_FILE, ATHAN_AUDIO_DIR, ATHAN_SKIP.
 """
 import os
 from pathlib import Path
@@ -9,22 +8,19 @@ from pathlib import Path
 # Base directory: repo root (parent of this file's directory)
 BASE_DIR = Path(__file__).resolve().parent
 
-# Location and API (Berlin defaults from Aladhan timingsByCity)
-CITY = os.environ.get("ATHAN_CITY", "Berlin")
-COUNTRY = os.environ.get("ATHAN_COUNTRY", "DE")
-STATE = os.environ.get("ATHAN_STATE", "Berlin")
 TIMEZONE_STRING = os.environ.get("ATHAN_TIMEZONE", "Europe/Berlin")
-METHOD = int(os.environ.get("ATHAN_METHOD", "3"))
-SHAFAQ = os.environ.get("ATHAN_SHAFAQ", "general")
-TUNE = os.environ.get("ATHAN_TUNE", "0,-2,0,0,2,2,0,1,0")
-CALENDAR_METHOD = os.environ.get("ATHAN_CALENDAR_METHOD", "UAQ")
+
+# Pre-extracted prayer times (see tools/extract_prayer_times.py)
+TIMES_FILE = Path(
+    os.environ.get("ATHAN_TIMES_FILE", str(BASE_DIR / "prayer-times.json"))
+).resolve()
 
 # Path to athan audio files (fajr.mp3, dhuhr.mp3, etc.)
 ATHAN_AUDIO_DIR = Path(
     os.environ.get("ATHAN_AUDIO_DIR", str(BASE_DIR / "athan-audio"))
 ).resolve()
 
-# Prayer names we play (API keys) and their audio filenames (lowercase + .mp3)
+# Prayer names we play and their audio filenames (lowercase + .mp3)
 PRAYERS = ("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
 
 # Prayers to skip (comma-separated, e.g. ATHAN_SKIP=Dhuhr,Asr)
