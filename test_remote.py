@@ -344,6 +344,64 @@ def test_start_at():
     print("  ✓ a Play can start part-way in, through an athan during its download")
 
 
+def test_pause_and_resume():
+    e = Env()
+    cmd = e.send(e.play(gen=1))
+    wait_for(e.spawns)
+    time.sleep(0.5)
+    proc = e.coord.proc
+    pause = e.send(dict(e.stop(cmd["command_id"], gen=2), action="pause"))
+    e.worker.sync_once()
+    assert e.acks()[pause["command_id"]] == ("applied", None)
+    wait_for(lambda: proc.poll() is not None)  # its player is gone, the session is not
+    snap = e.coord.snapshot()
+    assert snap["state"] == "paused" and snap["busy"] and snap["command_id"] == cmd["command_id"]
+    held = snap["position"]
+    assert 0.4 <= held < 2, snap
+    time.sleep(0.3)
+    assert e.coord.snapshot()["position"] == held, "the place moved while paused"
+    busy = e.send(e.play(gen=3))  # a paused speaker is still taken
+    e.worker.sync_once()
+    assert e.acks()[busy["command_id"]] == ("rejected", "device_busy")
+    # an athan while paused plays, and the track is still paused after it
+    e.coord.native(lambda: None)
+    time.sleep(0.2)
+    assert e.coord.snapshot()["state"] == "paused" and len(e.spawns()) == 1
+    e.send(dict(e.stop(cmd["command_id"], gen=4), action="resume"))
+    wait_for(lambda: len(e.spawns()) == 2)
+    assert abs(ss(e.spawns()[1]) - held) <= 0.1, e.spawns()
+    assert e.coord.snapshot()["state"] == "playing"
+    stale = e.send(dict(e.stop(str(uuid.uuid4()), gen=5), action="pause"))
+    e.worker.sync_once()
+    assert e.acks()[stale["command_id"]] == ("rejected", "stale_stop")
+    # paused during the athan: it stays paused when the athan ends
+    e.coord.native(lambda: e.coord.pause(cmd["command_id"]))
+    time.sleep(0.2)
+    assert e.coord.snapshot()["state"] == "paused" and len(e.spawns()) == 2
+    e.send(e.stop(cmd["command_id"], gen=6))  # Stop ends a paused session
+    wait_for(lambda: e.coord.snapshot()["state"] == "idle")
+    assert e.coord.last_end["reason"] == "stopped" and len(e.spawns()) == 2
+    e.close()
+    print("  ✓ pause keeps the place, through an athan too; resume carries on; stop ends it")
+
+
+def test_download_progress():
+    e = Env()
+    e.srv.content, e.srv.slow = b"x" * (300 * 1024), 0.3
+    seen = []
+    real = e.coord.downloading
+    e.coord.downloading = lambda cid, got: (seen.append(got), real(cid, got))
+    e.send(e.play())
+    wait_for(lambda: e.coord.snapshot()["state"] == "starting")
+    assert e.coord.snapshot()["download"] is None  # nothing in yet
+    wait_for(e.spawns)
+    total = 300 * 1024
+    assert seen[-1] is None and seen[-2] == (total, total) and len(seen) >= 5, seen
+    assert e.coord.snapshot()["download"] is None, "progress cleared once it is in"
+    e.close()
+    print("  ✓ download progress is reported while it runs")
+
+
 def test_stop_during_the_athan_cancels_the_resume():
     e = Env()
     cmd = e.send(e.play(gen=1))
@@ -548,6 +606,8 @@ if __name__ == "__main__":
     test_second_athan_keeps_counting()
     test_athan_during_download()
     test_start_at()
+    test_pause_and_resume()
+    test_download_progress()
     test_stop_during_the_athan_cancels_the_resume()
     test_resume_that_cannot_start()
     test_stop_targets_one_session()
