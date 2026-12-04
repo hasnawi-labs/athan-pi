@@ -124,8 +124,9 @@ If you see “No journal files were found” or user service doesn’t start, us
 
 ## Remote playback from media-center (optional)
 
-media-center can play a library item on this Pi. The athan always comes first: it stops
-remote audio, which does not resume, and a remote Play never interrupts anything. A
+media-center can play a library item on this Pi. The athan always comes first: it pauses
+remote audio, which resumes where it stopped once the athan ends, and a remote Play never
+interrupts anything. A
 thread polls media-center over HTTPS; nothing listens on the Pi, and the athan never
 waits on the network.
 

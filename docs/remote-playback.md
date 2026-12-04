@@ -13,8 +13,10 @@ them together or not at all.
 - A remote Play starts only on an idle speaker. It never stops, pauses, ducks or mixes
   over anything already playing, remote or native. Busy means rejected, and a rejected
   Play is never retried later.
-- The athan wins. When athan-pi is about to play an athan it stops remote audio first.
-  The stopped track does not resume.
+- The athan wins. When athan-pi is about to play an athan it stops remote audio first,
+  without waiting, and remembers where the track was. When the athan ends, the track
+  resumes from that point (a download still running just keeps going and starts after
+  the athan). A restart never resumes anything.
 - A remote Stop only stops the remote session it names. It can never stop an athan.
 - Starting, downloading and unknown ownership all count as busy.
 
@@ -89,8 +91,12 @@ in acknowledgements.
 | `command_id`, `media_id` | The remote session owning the speaker, when `source` is `media_center` |
 | `error` | `player_missing` or `null` |
 | `last_end` | The most recent remote session that ended: `command_id`, `reason`, `at` |
+| `suspended` | A remote session paused for the athan, or `null`: `command_id`, `media_id`, `position` (seconds it resumes from; `null` while it was still downloading). While it is set, `source` is `athan`. |
 
-`last_end.reason`: `finished`, `stopped`, `preempted_by_athan`, `download_failed`,
+A Stop whose `target_command_id` is the suspended session cancels the resume.
+
+`last_end.reason`: `finished`, `stopped`, `preempted_by_athan` (only if a session paused
+for the athan could not be resumed), `download_failed`,
 `too_large`, `no_disk_space`, `timeout`, `player_failed`, `shutdown`, `crashed`
 (the worker restarted mid-session, so nothing was replayed).
 
@@ -113,6 +119,24 @@ makes, reused on retry) and either `{"action": "play", "media_id"}` or
 Acceptance does not mean playback started: poll the command or the device.
 
 `GET /media/remote/devices/{device_id}/commands/{command_id}` returns one command.
+
+### Up Next queue
+
+The queue lives on the server; the Pi never sees it and plays one command at a time.
+`GET /media/remote/devices` adds `queue`, the upcoming media IDs in order.
+`PUT /media/remote/devices/{device_id}/queue` with `{"items": [media_id, ...]}`
+(at most 200, each a playable library item) replaces the upcoming list; it needs the
+same grant as Play.
+
+- The server starts the next item, as an ordinary Play, on a sync that reports the
+  speaker idle with no command in flight. Nothing is ever interrupted.
+- A queued item refused `device_busy` goes back to the head of the queue. A single Play
+  is still never retried.
+- The queue is cleared when the session before it ended `crashed` or `shutdown`, or
+  when nothing advanced it for 2 minutes (the queue was set, or the last queued track
+  ended), so audio never starts by surprise long after.
+- Skip = Stop the current session; the queue moves on. To stop everything, clear the
+  queue first, then Stop.
 
 Command `status`: `queued`, `dispatched`, then `applied`, `rejected` or `failed` from
 the Pi, or `expired`, `superseded` (a Stop arrived before the Play was delivered),

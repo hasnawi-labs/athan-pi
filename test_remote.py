@@ -235,42 +235,124 @@ def test_busy_is_rejected_and_never_replayed():
     print("  ✓ Play while busy is rejected and never replayed")
 
 
-def test_athan_stops_remote_playback():
+def ss(line):
+    """The -ss position a player was started with, from its logged argv."""
+    parts = line.split()
+    return float(parts[parts.index("-ss") + 1]) if "-ss" in parts else None
+
+
+def test_athan_pauses_and_resumes():
     e = Env()
-    cmd = e.send(e.play())
+    cmd = e.send(e.play(gen=1))
     wait_for(e.spawns)  # the player is up and running
+    time.sleep(0.5)
     proc, during = e.coord.proc, {}
 
     def athan():
         during.update(e.coord.snapshot())
-        assert e.coord.reserve("x", "y") is None, "a Play got the speaker during the athan"
+        during["killed"] = proc.poll() is not None
+        busy = e.send(e.play(gen=2))  # a Play during the athan, with a paused session
+        e.worker.sync_once()
+        during["busy_ack"] = e.acks()[busy["command_id"]]
+        os.environ["FAKE_SECONDS"] = "0.3"  # the resumed player ends on its own
         return "played"
 
     assert e.coord.native(athan) == "played"
-    assert proc.poll() is not None, "remote player still running"
-    assert during["source"] == "athan" and during["busy"]
-    assert e.coord.last_end == {**e.coord.last_end, "command_id": cmd["command_id"],
-                                "reason": "preempted_by_athan"}
-    assert e.coord.snapshot()["state"] == "idle"
-    time.sleep(0.2)
-    assert len(e.spawns()) == 1, "remote track resumed after the athan"
+    assert during["killed"], "remote player still running during the athan"
+    assert during["source"] == "athan" and during["busy"] and during["command_id"] is None
+    want = FIXTURES["sync_request_suspended"]["playback"]
+    assert set(during) - {"killed", "busy_ack"} == set(want) and set(during["suspended"]) == set(want["suspended"])
+    paused = during["suspended"]
+    assert paused["command_id"] == cmd["command_id"] and 0.4 <= paused["position"] < 2, paused
+    assert during["busy_ack"] == ("rejected", "device_busy")
+    wait_for(lambda: len(e.spawns()) == 2)
+    assert ss(e.spawns()[0]) is None and abs(ss(e.spawns()[1]) - paused["position"]) <= 0.1, e.spawns()
+    assert e.spawns()[1].split()[-1] == e.spawns()[0].split()[-1], "resumed a different file"
+    wait_for(lambda: e.coord.snapshot()["state"] == "idle")
+    assert e.coord.last_end == {**e.coord.last_end, "command_id": cmd["command_id"], "reason": "finished"}
+    assert e.coord.snapshot()["suspended"] is None
+    # deleted by the play thread just after the session ends
+    wait_for(lambda: not list((e.tmp / "state" / "downloads").iterdir()))
     e.close()
-    print("  ✓ the athan stops remote playback, which does not resume")
+    print("  ✓ the athan pauses remote playback, which resumes where it stopped")
+
+
+def test_second_athan_keeps_counting():
+    e = Env()
+    e.send(e.play(gen=1))
+    wait_for(e.spawns)
+    time.sleep(0.4)
+    e.coord.native(lambda: None)
+    wait_for(lambda: len(e.spawns()) == 2)
+    first = ss(e.spawns()[1])
+    time.sleep(0.5)
+    seen = {}
+    e.coord.native(lambda: seen.update(e.coord.snapshot()["suspended"]))
+    assert seen["position"] >= first + 0.4, (first, seen)  # counted from the -ss offset
+    wait_for(lambda: len(e.spawns()) == 3)
+    assert abs(ss(e.spawns()[2]) - seen["position"]) <= 0.1
+    e.close()
+    print("  ✓ a second athan saves the position counted from the resume point")
 
 
 def test_athan_during_download():
     e = Env()
     e.srv.slow = 0.5
-    cmd = e.send(e.play())
+    e.send(e.play())
     assert e.coord.snapshot()["state"] == "starting"
-    e.coord.native(lambda: None)
-    time.sleep(0.8)
-    assert not e.spawns(), "player started after the athan took the speaker"
-    assert e.coord.last_end["reason"] == "preempted_by_athan"
-    assert e.coord.last_end["command_id"] == cmd["command_id"]
-    assert not list((e.tmp / "state" / "downloads").iterdir())
+    seen = {}
+
+    def athan():
+        time.sleep(0.9)  # outlasts the download
+        seen["paused"] = e.coord.snapshot()["suspended"]
+        seen["spawns"] = len(e.spawns())
+
+    e.coord.native(athan)
+    assert seen["paused"]["position"] is None and seen["spawns"] == 0, seen
+    wait_for(e.spawns)  # the download finished during the athan; its track starts after it
+    assert ss(e.spawns()[0]) is None and e.coord.snapshot()["state"] == "playing"
+    assert e.coord.last_end is None
     e.close()
-    print("  ✓ the athan cancels a download in progress")
+    print("  ✓ a download keeps going through the athan and plays after it")
+
+
+def test_stop_during_the_athan_cancels_the_resume():
+    e = Env()
+    cmd = e.send(e.play(gen=1))
+    wait_for(e.spawns)
+    acks = {}
+
+    def athan():
+        stop = e.send(e.stop(cmd["command_id"], gen=2))
+        e.worker.sync_once()
+        acks.update(e.acks())
+        acks["source"] = e.coord.snapshot()["source"]
+        acks["stop"] = stop["command_id"]
+        return "athan finished"
+
+    assert e.coord.native(athan) == "athan finished"
+    assert acks[acks["stop"]] == ("applied", None) and acks["source"] == "athan"
+    time.sleep(0.3)
+    assert len(e.spawns()) == 1, "a stopped session resumed"
+    assert e.coord.last_end == {**e.coord.last_end, "command_id": cmd["command_id"], "reason": "stopped"}
+    assert e.coord.snapshot()["state"] == "idle" and e.coord.owner is None
+    e.close()
+    print("  ✓ Stop during the athan cancels the resume and leaves the athan alone")
+
+
+def test_resume_that_cannot_start():
+    e = Env()
+    cmd = e.send(e.play(gen=1))
+    wait_for(e.spawns)
+    time.sleep(0.2)
+    path = Path(e.spawns()[0].split()[-1])
+    e.coord.native(lambda: path.unlink())  # the file is gone by the time it should resume
+    wait_for(lambda: e.coord.last_end)
+    assert e.coord.last_end == {**e.coord.last_end, "command_id": cmd["command_id"],
+                                "reason": "preempted_by_athan"}
+    assert len(e.spawns()) == 1 and e.coord.snapshot()["state"] == "idle"
+    e.close()
+    print("  ✓ a resume that cannot start ends as preempted_by_athan")
 
 
 def test_stop_targets_one_session():
@@ -434,8 +516,11 @@ if __name__ == "__main__":
     test_contract_matches_fixtures()
     test_play_to_the_end()
     test_busy_is_rejected_and_never_replayed()
-    test_athan_stops_remote_playback()
+    test_athan_pauses_and_resumes()
+    test_second_athan_keeps_counting()
     test_athan_during_download()
+    test_stop_during_the_athan_cancels_the_resume()
+    test_resume_that_cannot_start()
     test_stop_targets_one_session()
     test_races()
     test_expired_and_unparseable()
