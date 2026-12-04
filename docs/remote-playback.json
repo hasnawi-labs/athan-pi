@@ -55,7 +55,8 @@
         "reason": "preempted_by_athan",
         "at": "2026-12-04T11:57:01Z"
       },
-      "suspended": null
+      "suspended": null,
+      "position": 12.4
     },
     "acks": [
       {
@@ -78,7 +79,8 @@
       "media_id": null,
       "error": null,
       "last_end": null,
-      "suspended": null
+      "suspended": null,
+      "position": null
     },
     "acks": []
   },
@@ -125,7 +127,17 @@
   "browser_play_request": {
     "request_id": "5e8d2c1b-9a7f-4e3d-8c2b-1a0f9e8d7c6b",
     "action": "play",
-    "media_id": "a3f9c1d2-7e4b-4a6c-8b1d-2e5f9c0a7d64"
+    "media_id": "a3f9c1d2-7e4b-4a6c-8b1d-2e5f9c0a7d64",
+    "start_at": 61.5,
+    "context": {
+      "back": [
+        "5f2e8a1b-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
+      ],
+      "next": [
+        "7c3d9e2f-1a4b-4c5d-9e6f-2a3b4c5d6e7f"
+      ],
+      "autoplay": true
+    }
   },
   "browser_stop_request": {
     "request_id": "4a3b2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d",
@@ -161,7 +173,8 @@
         "command_id": "0b7a4c2e-1f3d-4e8a-9c6b-5d2f1e0a9b38",
         "media_id": "a3f9c1d2-7e4b-4a6c-8b1d-2e5f9c0a7d64",
         "position": 754.2
-      }
+      },
+      "position": null
     },
     "acks": []
   },
@@ -170,5 +183,8 @@
       "a3f9c1d2-7e4b-4a6c-8b1d-2e5f9c0a7d64",
       "5f2e8a1b-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
     ]
+  },
+  "browser_step_request": {
+    "by": -1
   }
 }

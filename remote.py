@@ -79,6 +79,8 @@ class Coordinator:
         with self._lock:
             owner, media, proc, error, last_end, susp = (
                 self.owner, self.media_id, self.proc, self.error, self.last_end, self.suspended)
+            # how far into the track: counted from where this player started (its -ss)
+            at = self.offset + (time.monotonic() - self.started) if proc else None
         remote = owner not in (None, "athan")
         if owner == "athan":
             state, source = "playing", "athan"
@@ -95,6 +97,7 @@ class Coordinator:
             "error": error, "last_end": last_end,
             "suspended": susp and {"command_id": susp["command_id"], "media_id": susp["media_id"],
                                    "position": None if pos is None else round(pos, 1)},
+            "position": round(at, 1) if remote and at is not None else None,
         }
 
     def native(self, play):
