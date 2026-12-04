@@ -122,10 +122,24 @@ Enable at boot: `sudo systemctl enable athan-pi`.
 Enable at login: `systemctl --user enable athan-pi`.  
 If you see “No journal files were found” or user service doesn’t start, use the system install above instead.
 
+## Remote playback from media-center (optional)
+
+media-center can play a library item on this Pi. The athan always comes first: it stops
+remote audio, which does not resume, and a remote Play never interrupts anything. A
+thread polls media-center over HTTPS; nothing listens on the Pi, and the athan never
+waits on the network.
+
+Off until `MEDIA_CENTER_URL`, `WORKOS_AUTHKIT_DOMAIN` and `WORKOS_CLIENT_ID` are all set.
+The WorkOS client secret is read from a file, never from the environment. With the
+system service, uncomment the lines in `athan-pi.system.service` and put the secret in
+`/etc/athan-pi/workos-client-secret` (owned by root, mode 0600); systemd hands it over
+with `LoadCredential=`. Settings are in `CLAUDE.md`, the protocol in
+`docs/remote-playback.md`. To turn it off, unset `MEDIA_CENTER_URL` and restart.
+
 ## Self-check
 
 ```bash
-python3 test_athan.py
+python3 test_athan.py && python3 test_remote.py
 ```
 
 Validates the shipped table (complete, ordered, gap-free) and the scheduling

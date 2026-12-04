@@ -9,6 +9,11 @@ Restart=on-failure
 RestartSec=10
 # Optional: set ATHAN_* env vars here or via EnvironmentFile=
 # Environment=ATHAN_SKIP=Dhuhr
+# Remote playback from media-center (docs/remote-playback.md). Off while these are unset.
+# Environment=MEDIA_CENTER_URL=https://media.hasna.io
+# Environment=WORKOS_AUTHKIT_DOMAIN=venerable-pulse-14-staging.authkit.app
+# Environment=WORKOS_CLIENT_ID=client_...
+# Environment=WORKOS_CLIENT_SECRET_FILE=%h/.config/athan-pi/workos-client-secret
 
 [Install]
 WantedBy=default.target

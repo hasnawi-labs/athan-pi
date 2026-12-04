@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -17,6 +18,7 @@ from datetime import datetime, timedelta, time as dt_time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import remote
 from config import (
     ATHAN_AUDIO_DIR,
     PRAYERS,
@@ -186,11 +188,12 @@ def play_athan(prayer: str) -> bool:
         LOG.warning("⚠️ Audio file missing: %s", path)
         return False
     try:
-        subprocess.run(
+        # Through the coordinator: remote audio from media-center is stopped first.
+        remote.COORDINATOR.native(lambda: subprocess.run(
             ["ffplay", "-nodisp", "-autoexit", str(path)],
             check=True,
             capture_output=True,
-        )
+        ))
         LOG.info("✅ Finished playing athan: %s", prayer)
         return True
     except FileNotFoundError:
@@ -216,6 +219,11 @@ def main() -> None:
         LOG.info("🔧 ATHAN_* env vars: %s", athan_env)
     if SKIP_PRAYERS:
         LOG.info("⏭️ Skipping prayers: %s", sorted(SKIP_PRAYERS))
+
+    try:
+        remote.start_worker()
+    except Exception:  # remote playback is optional; the athan must run regardless
+        LOG.exception("❌ Remote playback failed to start; the athan is unaffected")
 
     now = datetime.now(tz)
     today = now.date().isoformat()
@@ -306,4 +314,9 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    # systemd stops the service with SIGTERM: leave through the finally, ending remote audio.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    try:
+        main()
+    finally:
+        remote.COORDINATOR.shutdown()

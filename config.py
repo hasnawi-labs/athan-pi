@@ -28,3 +28,20 @@ _skip_raw = os.environ.get("ATHAN_SKIP", "")
 SKIP_PRAYERS: frozenset[str] = frozenset(
     p.strip() for p in _skip_raw.split(",") if p.strip() in PRAYERS
 )
+
+# Remote playback from media-center (docs/remote-playback.md). Off unless all three are set.
+# None of these start with ATHAN_, because run_athan.py logs every ATHAN_* variable.
+MEDIA_CENTER_URL = os.environ.get("MEDIA_CENTER_URL", "").rstrip("/")
+WORKOS_AUTHKIT_DOMAIN = os.environ.get("WORKOS_AUTHKIT_DOMAIN", "")
+WORKOS_CLIENT_ID = os.environ.get("WORKOS_CLIENT_ID", "")
+# The client secret is only ever read from a file: systemd's LoadCredential= puts it in
+# $CREDENTIALS_DIRECTORY, readable by this service alone.
+WORKOS_CLIENT_SECRET_FILE = os.environ.get("WORKOS_CLIENT_SECRET_FILE") or str(
+    Path(os.environ.get("CREDENTIALS_DIRECTORY", "/nonexistent")) / "workos-client-secret"
+)
+# Private: acknowledgements, the session marker and downloads in progress. systemd's
+# StateDirectory= sets STATE_DIRECTORY.
+REMOTE_STATE_DIR = os.environ.get("REMOTE_STATE_DIR") or os.environ.get(
+    "STATE_DIRECTORY", str(Path.home() / ".local" / "state" / "athan-pi")
+)
+REMOTE_MAX_MB = int(os.environ.get("REMOTE_MAX_MB", "1024"))  # largest track it will download

@@ -1,0 +1,120 @@
+{
+  "protocol_version": 1,
+  "timing": {
+    "poll_seconds": 2,
+    "max_backoff_seconds": 30,
+    "command_ttl_seconds": 30,
+    "offline_after_seconds": 15,
+    "content_window_seconds": 600
+  },
+  "ack_reasons": ["device_busy", "expired", "stale_stop", "bad_command"],
+  "end_reasons": [
+    "finished", "stopped", "preempted_by_athan", "download_failed", "too_large",
+    "no_disk_space", "timeout", "player_failed", "shutdown", "crashed"
+  ],
+  "server_reasons": ["media_gone"],
+  "command_statuses": [
+    "queued", "dispatched", "applied", "rejected", "failed", "expired", "superseded", "revoked"
+  ],
+  "sync_request": {
+    "protocol_version": 1,
+    "boot_id": "6f1c2d0e-3b7a-4c55-9a51-0d3e8f2b7c11",
+    "report_seq": 42,
+    "playback": {
+      "state": "playing",
+      "source": "media_center",
+      "busy": true,
+      "command_id": "0b7a4c2e-1f3d-4e8a-9c6b-5d2f1e0a9b38",
+      "media_id": "a3f9c1d2-7e4b-4a6c-8b1d-2e5f9c0a7d64",
+      "error": null,
+      "last_end": {
+        "command_id": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+        "reason": "preempted_by_athan",
+        "at": "2026-12-04T11:57:01Z"
+      }
+    },
+    "acks": [
+      {
+        "command_id": "0b7a4c2e-1f3d-4e8a-9c6b-5d2f1e0a9b38",
+        "generation": 7,
+        "outcome": "applied",
+        "reason": null
+      }
+    ]
+  },
+  "sync_request_idle": {
+    "protocol_version": 1,
+    "boot_id": "6f1c2d0e-3b7a-4c55-9a51-0d3e8f2b7c11",
+    "report_seq": 1,
+    "playback": {
+      "state": "idle",
+      "source": "none",
+      "busy": false,
+      "command_id": null,
+      "media_id": null,
+      "error": null,
+      "last_end": null
+    },
+    "acks": []
+  },
+  "sync_response_idle": {
+    "protocol_version": 1,
+    "server_time": "2026-12-04T12:00:00Z",
+    "poll_seconds": 2,
+    "acked": ["0b7a4c2e-1f3d-4e8a-9c6b-5d2f1e0a9b38"],
+    "command": null
+  },
+  "sync_response_play": {
+    "protocol_version": 1,
+    "server_time": "2026-12-04T12:00:00Z",
+    "poll_seconds": 2,
+    "acked": [],
+    "command": {
+      "command_id": "0b7a4c2e-1f3d-4e8a-9c6b-5d2f1e0a9b38",
+      "request_id": "5e8d2c1b-9a7f-4e3d-8c2b-1a0f9e8d7c6b",
+      "generation": 7,
+      "action": "play",
+      "expires_at": "2026-12-04T12:00:25Z",
+      "media_id": "a3f9c1d2-7e4b-4a6c-8b1d-2e5f9c0a7d64",
+      "title": "سورة الكهف",
+      "content_url": "https://media.hasna.io/media/remote/device/commands/0b7a4c2e-1f3d-4e8a-9c6b-5d2f1e0a9b38/content"
+    }
+  },
+  "sync_response_stop": {
+    "protocol_version": 1,
+    "server_time": "2026-12-04T12:05:00Z",
+    "poll_seconds": 2,
+    "acked": [],
+    "command": {
+      "command_id": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a",
+      "request_id": "4a3b2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d",
+      "generation": 8,
+      "action": "stop",
+      "expires_at": "2026-12-04T12:05:28Z",
+      "target_command_id": "0b7a4c2e-1f3d-4e8a-9c6b-5d2f1e0a9b38"
+    }
+  },
+  "browser_play_request": {
+    "request_id": "5e8d2c1b-9a7f-4e3d-8c2b-1a0f9e8d7c6b",
+    "action": "play",
+    "media_id": "a3f9c1d2-7e4b-4a6c-8b1d-2e5f9c0a7d64"
+  },
+  "browser_stop_request": {
+    "request_id": "4a3b2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d",
+    "action": "stop",
+    "target_command_id": "0b7a4c2e-1f3d-4e8a-9c6b-5d2f1e0a9b38"
+  },
+  "browser_command_accepted": {
+    "command_id": "0b7a4c2e-1f3d-4e8a-9c6b-5d2f1e0a9b38",
+    "generation": 7,
+    "action": "play",
+    "status": "queued",
+    "created_at": "2026-12-04T11:59:55Z",
+    "expires_at": "2026-12-04T12:00:25Z"
+  },
+  "browser_device_busy": {
+    "detail": "device_busy",
+    "source": "athan",
+    "state": "playing"
+  }
+}
