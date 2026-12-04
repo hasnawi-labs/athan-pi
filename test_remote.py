@@ -202,6 +202,7 @@ def test_play_to_the_end():
     wait_for(lambda: e.coord.snapshot()["state"] == "playing")
     snap = e.coord.snapshot()
     assert snap["source"] == "media_center" and snap["busy"] and snap["command_id"] == cmd["command_id"]
+    assert 0 <= snap["position"] < 1, snap  # how far in, for Previous on media-center
     wait_for(lambda: e.coord.snapshot()["state"] == "idle")
     assert e.coord.last_end["reason"] == "finished"
     e.worker.sync_once()
@@ -321,6 +322,7 @@ def test_start_at():
     e.send(dict(e.play(), start_at=42.5))
     wait_for(e.spawns)
     assert ss(e.spawns()[0]) == 42.5, e.spawns()
+    assert 42.5 <= e.coord.snapshot()["position"] < 44, "position counts from the start point"
     e.close()
     # an athan during the download keeps the asked-for start, and plays from it afterwards
     e = Env()

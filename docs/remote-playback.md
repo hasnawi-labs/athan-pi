@@ -93,6 +93,7 @@ in acknowledgements.
 | `error` | `player_missing` or `null` |
 | `last_end` | The most recent remote session that ended: `command_id`, `reason`, `at` |
 | `suspended` | A remote session paused for the athan, or `null`: `command_id`, `media_id`, `position` (seconds it resumes from; while it was still downloading, the Play's `start_at`). While it is set, `source` is `athan`. |
+| `position` | Seconds into the remote track playing now, or `null` (nothing playing, still downloading, or an older Pi). Previous on media-center reads it. |
 
 A Stop whose `target_command_id` is the suspended session cancels the resume.
 
@@ -111,35 +112,50 @@ JSON `{"detail": "<code>"}`. `400 unsupported_protocol`, `401 unauthenticated`,
 
 `GET /media/remote/devices` lists devices the user may see: `id`, `name`, `online`,
 `last_seen`, `playback` (the latest report, or `null`), `pending` (a queued or
-dispatched command, or `null`), `last_command` (the most recent finished command), and
-`can_control` (whether this user holds a grant for it).
+dispatched command, or `null`), `last_command` (the most recent finished command),
+`queue` and `previous` (below), and `can_control` (whether this user holds a grant for it).
 
 `POST /media/remote/devices/{device_id}/commands` with `request_id` (a UUID the client
-makes, reused on retry) and either `{"action": "play", "media_id", "start_at"?}` or
-`{"action": "stop", "target_command_id"}`. Answers `202` with the queued command.
+makes, reused on retry) and either `{"action": "play", "media_id", "start_at"?, "context"?}`
+or `{"action": "stop", "target_command_id"}`. Answers `202` with the queued command.
 `start_at` (optional, seconds, 0 to under 86400) starts the track part-way in, so a phone
-or browser can hand over where it was. Up Next items always start at the beginning.
+or browser can hand over where it was. Items the list starts always start at the beginning.
+`context` (optional) is the list the Play came from, as the app's player would walk it:
+`{"back": [media_id, ...], "next": [media_id, ...], "autoplay": true}`, at most 200 each.
+It replaces the speaker's list (below); ids that are gone or not playable are dropped.
 Acceptance does not mean playback started: poll the command or the device.
 
 `GET /media/remote/devices/{device_id}/commands/{command_id}` returns one command.
 
-### Up Next queue
+### The speaker's list: Up Next, Previous and Next
 
-The queue lives on the server; the Pi never sees it and plays one command at a time.
-`GET /media/remote/devices` adds `queue`, the upcoming media IDs in order.
+The list lives on the server; the Pi never sees it and plays one command at a time. It
+holds what played (`back`), the current Play, and Up Next. `GET /media/remote/devices`
+adds `queue`, the upcoming media IDs in order, and `previous`, whether anything played
+before.
 `PUT /media/remote/devices/{device_id}/queue` with `{"items": [media_id, ...]}`
 (at most 200, each a playable library item) replaces the upcoming list; it needs the
 same grant as Play.
 
 - The server starts the next item, as an ordinary Play, on a sync that reports the
-  speaker idle with no command in flight. Nothing is ever interrupted.
-- A queued item refused `device_busy` goes back to the head of the queue. A single Play
-  is still never retried.
+  speaker idle with no command in flight. Nothing is ever interrupted, except by Previous
+  and Next.
+- When a track ends the next one starts only if the list's `autoplay` is on (it is unless
+  a Play's `context` turned it off). Off, the speaker waits after each track for Next,
+  and its list stays however long that takes.
+- A queued item refused `device_busy` goes back to the head of the queue. A person's own
+  Play is never retried, and if the Pi refuses it, its list is dropped.
 - The queue is cleared when the session before it ended `crashed` or `shutdown`, or
   when nothing advanced it for 2 minutes (the queue was set, or the last queued track
   ended), so audio never starts by surprise long after.
-- Skip = Stop the current session; the queue moves on. To stop everything, clear the
-  queue first, then Stop.
+- `POST /media/remote/devices/{device_id}/step` with `{"by": 1}` (Next) or `{"by": -1}`
+  (Previous), as the app's player does them. Next moves to the first item of Up Next.
+  Previous starts the current track again once its `position` is past 3 seconds (or
+  unknown), otherwise goes back one; with nothing playing it plays the last track again.
+  The current session is stopped and the new item starts once the Pi reports it idle.
+  Answers `200` with the new `queue`, or `409 nothing_next` / `409 nothing_back`.
+- A plain Stop of the current session also lets the list move on (with autoplay on). To
+  stop everything, clear the queue first, then Stop.
 
 Command `status`: `queued`, `dispatched`, then `applied`, `rejected` or `failed` from
 the Pi, or `expired`, `superseded` (a Stop arrived before the Play was delivered),
@@ -149,6 +165,6 @@ the Pi, or `expired`, `superseded` (a Stop arrived before the Play was delivered
 Errors: `401 unauthenticated`, `403 forbidden`, `404 unknown_device`,
 `404 media_not_found`, `404 not_found` (a Stop whose target is not a Play on this
 device), `409 device_offline`, `409 device_busy` (with `source` and `state`),
-`409 request_id_reused`, `415 unsupported_media`, `422 bad_command` (a Play without
-`media_id`, or a Stop with `media_id`, `start_at` or no `target_command_id`), `422` for
-any other malformed body.
+`409 request_id_reused`, `409 nothing_next`, `409 nothing_back`, `415 unsupported_media`,
+`422 bad_command` (a Play without `media_id`, or a Stop with `media_id`, `start_at`,
+`context` or no `target_command_id`), `422` for any other malformed body.
