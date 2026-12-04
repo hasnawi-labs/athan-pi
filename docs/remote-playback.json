@@ -5,16 +5,39 @@
     "max_backoff_seconds": 30,
     "command_ttl_seconds": 30,
     "offline_after_seconds": 15,
-    "content_window_seconds": 600
+    "content_window_seconds": 600,
+    "queue_idle_clear_seconds": 120
   },
-  "ack_reasons": ["device_busy", "expired", "stale_stop", "bad_command"],
-  "end_reasons": [
-    "finished", "stopped", "preempted_by_athan", "download_failed", "too_large",
-    "no_disk_space", "timeout", "player_failed", "shutdown", "crashed"
+  "ack_reasons": [
+    "device_busy",
+    "expired",
+    "stale_stop",
+    "bad_command"
   ],
-  "server_reasons": ["media_gone"],
+  "end_reasons": [
+    "finished",
+    "stopped",
+    "preempted_by_athan",
+    "download_failed",
+    "too_large",
+    "no_disk_space",
+    "timeout",
+    "player_failed",
+    "shutdown",
+    "crashed"
+  ],
+  "server_reasons": [
+    "media_gone"
+  ],
   "command_statuses": [
-    "queued", "dispatched", "applied", "rejected", "failed", "expired", "superseded", "revoked"
+    "queued",
+    "dispatched",
+    "applied",
+    "rejected",
+    "failed",
+    "expired",
+    "superseded",
+    "revoked"
   ],
   "sync_request": {
     "protocol_version": 1,
@@ -31,7 +54,8 @@
         "command_id": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
         "reason": "preempted_by_athan",
         "at": "2026-12-04T11:57:01Z"
-      }
+      },
+      "suspended": null
     },
     "acks": [
       {
@@ -53,7 +77,8 @@
       "command_id": null,
       "media_id": null,
       "error": null,
-      "last_end": null
+      "last_end": null,
+      "suspended": null
     },
     "acks": []
   },
@@ -61,7 +86,9 @@
     "protocol_version": 1,
     "server_time": "2026-12-04T12:00:00Z",
     "poll_seconds": 2,
-    "acked": ["0b7a4c2e-1f3d-4e8a-9c6b-5d2f1e0a9b38"],
+    "acked": [
+      "0b7a4c2e-1f3d-4e8a-9c6b-5d2f1e0a9b38"
+    ],
     "command": null
   },
   "sync_response_play": {
@@ -116,5 +143,31 @@
     "detail": "device_busy",
     "source": "athan",
     "state": "playing"
+  },
+  "sync_request_suspended": {
+    "protocol_version": 1,
+    "boot_id": "6f1c2d0e-3b7a-4c55-9a51-0d3e8f2b7c11",
+    "report_seq": 43,
+    "playback": {
+      "state": "playing",
+      "source": "athan",
+      "busy": true,
+      "command_id": null,
+      "media_id": null,
+      "error": null,
+      "last_end": null,
+      "suspended": {
+        "command_id": "0b7a4c2e-1f3d-4e8a-9c6b-5d2f1e0a9b38",
+        "media_id": "a3f9c1d2-7e4b-4a6c-8b1d-2e5f9c0a7d64",
+        "position": 754.2
+      }
+    },
+    "acks": []
+  },
+  "browser_queue_request": {
+    "items": [
+      "a3f9c1d2-7e4b-4a6c-8b1d-2e5f9c0a7d64",
+      "5f2e8a1b-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
+    ]
   }
 }
