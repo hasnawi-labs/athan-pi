@@ -32,6 +32,8 @@ LOG = logging.getLogger("athan.remote")
 PROTOCOL = 1
 PLAYER = ["ffplay", "-nodisp", "-autoexit", "-loglevel", "error"]
 GRACE_SECONDS = 2.0  # a remote player gets this long to exit before SIGKILL
+# Cloudflare refuses urllib's default "Python-urllib/3.x" with error 1010, so name ourselves.
+USER_AGENT = "athan-pi/1"
 MAX_BACKOFF = 30
 DOWNLOAD_TIMEOUT = 600
 MIN_FREE_BYTES = 200 * 1024 * 1024
@@ -274,7 +276,7 @@ class Worker:
             "client_secret": self.secret_file.read_text().strip(),
         }).encode()
         req = urllib.request.Request(self.token_url, data=form, method="POST", headers={
-            "Content-Type": "application/x-www-form-urlencoded"})
+            "Content-Type": "application/x-www-form-urlencoded", "User-Agent": USER_AGENT})
         with self.opener.open(req, timeout=15) as r:
             body = json.load(r)
         ttl = int(body.get("expires_in", 300))
@@ -284,7 +286,8 @@ class Worker:
     def _open(self, url: str, body=None, timeout: float = 15):
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(url, data=data, method="POST" if data else "GET", headers={
-            "Authorization": f"Bearer {self._bearer()}", "Content-Type": "application/json"})
+            "Authorization": f"Bearer {self._bearer()}", "Content-Type": "application/json",
+            "User-Agent": USER_AGENT})
         try:
             return self.opener.open(req, timeout=timeout)
         except urllib.error.HTTPError as e:

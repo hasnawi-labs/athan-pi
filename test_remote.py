@@ -68,9 +68,18 @@ class Fake(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _cloudflare(self):
+        """media.hasna.io sits behind Cloudflare, which turns urllib's default agent away."""
+        if self.headers.get("User-Agent", "").startswith("Python-urllib"):
+            self._json(403, {"detail": "error code: 1010"})
+            return True
+        return False
+
     def do_POST(self):
         s = self.server
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self._cloudflare():
+            return
         if self.path == "/oauth2/token":
             form = urllib.parse.parse_qs(body.decode())
             assert form["grant_type"] == ["client_credentials"] and form["client_secret"] == [SECRET]
@@ -89,6 +98,8 @@ class Fake(BaseHTTPRequestHandler):
 
     def do_GET(self):
         s = self.server
+        if self._cloudflare():
+            return
         s.downloads.append(self.headers.get("Authorization"))
         if self.path == "/redirect":
             self.send_response(302)
