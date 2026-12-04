@@ -2,8 +2,9 @@
 Remote playback from media-center. Protocol: docs/remote-playback.md.
 
 One Coordinator owns the speaker, and every player goes through it. The athan always
-wins: native() stops remote audio before it plays. A remote Play only ever takes an idle
-speaker and never stops anything. The Worker polls media-center over HTTPS, downloads a
+wins: native() pauses remote audio before it plays, without waiting, and the track resumes
+where it stopped once the athan ends. A remote Play only ever takes an idle speaker and
+never stops anything. The Worker polls media-center over HTTPS, downloads a
 track to a private file and plays it through the Coordinator. Standard library only.
 """
 from __future__ import annotations
@@ -60,20 +61,24 @@ class Coordinator:
 
     def __init__(self, player=PLAYER, grace: float = GRACE_SECONDS):
         self._lock = threading.Lock()
+        self._cv = threading.Condition(self._lock)  # wakes a session waiting out an athan
         self.player = list(player)
         self.grace = grace
         self.on_end = None  # called with each last_end, outside the lock
         self.owner: str | None = None
         self.media_id: str | None = None
         self.proc: subprocess.Popen | None = None
+        self.started = self.offset = 0.0  # the running player's monotonic start and its -ss
+        self.resume_at: float | None = None  # where a session given back by the athan restarts
+        self.suspended: dict | None = None  # the remote session the athan paused
         self.cancel = threading.Event()
         self.error: str | None = None
         self.last_end: dict | None = None
 
     def snapshot(self) -> dict:
         with self._lock:
-            owner, media, proc, error, last_end = (
-                self.owner, self.media_id, self.proc, self.error, self.last_end)
+            owner, media, proc, error, last_end, susp = (
+                self.owner, self.media_id, self.proc, self.error, self.last_end, self.suspended)
         remote = owner not in (None, "athan")
         if owner == "athan":
             state, source = "playing", "athan"
@@ -81,80 +86,131 @@ class Coordinator:
             state, source = ("playing" if proc else "starting"), "media_center"
         else:
             state, source = ("error" if error else "idle"), "none"
+        pos = susp and susp["position"]
         return {
             "state": state, "source": source,
             "busy": not (state == "idle" and source == "none"),
             "command_id": owner if remote else None,
             "media_id": media if remote else None,
             "error": error, "last_end": last_end,
+            "suspended": susp and {"command_id": susp["command_id"], "media_id": susp["media_id"],
+                                   "position": None if pos is None else round(pos, 1)},
         }
 
     def native(self, play):
-        """Run the athan's player. Remote audio, or a download about to become audio, is
-        stopped first and does not come back."""
+        """Run the athan's player. Remote audio is stopped first, without waiting, and its
+        position kept; a download keeps going. When the athan ends the remote session gets
+        the speaker back and resumes from where it was."""
         with self._lock:
             victim = self.owner if self.owner not in (None, "athan") else None
             proc = self.proc
-            self.owner, self.media_id, self.proc = "athan", None, None
-            end = None
             if victim:
-                self.cancel.set()
-                end = self._record(victim, "preempted_by_athan")
+                pos = self.offset + (time.monotonic() - self.started) if proc else None
+                self.suspended = {"command_id": victim, "media_id": self.media_id,
+                                  "position": pos, "cancel": self.cancel}
+            self.owner, self.media_id, self.proc = "athan", None, None
         if victim:
-            LOG.info("🕌 Stopping remote playback for the athan")
+            LOG.info("🕌 Pausing remote playback for the athan")
             if proc:
                 self._kill(proc)
-            self._notify(end)
         try:
             return play()
         finally:
-            with self._lock:
-                self.owner = None
+            with self._cv:
+                self.owner, s, self.suspended = None, self.suspended, None
+                if s and not s["cancel"].is_set():  # not stopped meanwhile: give it back
+                    self.owner, self.media_id, self.cancel = s["command_id"], s["media_id"], s["cancel"]
+                    self.resume_at = s["position"]
+                self._cv.notify_all()
 
     def reserve(self, command_id: str, media_id: str) -> threading.Event | None:
-        """Take an idle speaker for a remote Play, or None when anything at all holds it."""
+        """Take an idle speaker for a remote Play, or None when anything at all holds it,
+        a session paused for the athan included."""
         with self._lock:
-            if self.owner is not None or self.error:
+            if self.owner is not None or self.suspended or self.error:
                 return None
             self.owner, self.media_id, self.proc = command_id, media_id, None
+            self.resume_at = None
             self.cancel = threading.Event()
             return self.cancel
 
-    def start(self, command_id: str, path: Path) -> subprocess.Popen | None:
-        """Spawn the player for a reserved command, unless it was stopped or the athan took
-        the speaker meanwhile. Its own process group, so a stop reaches only it."""
-        with self._lock:
-            if self.owner != command_id or self.cancel.is_set():
-                return None
-            self.proc = subprocess.Popen(
-                [*self.player, str(path)], stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-            return self.proc
+    def run(self, command_id: str, path: Path, cancel: threading.Event) -> None:
+        """Play a reserved, downloaded session to its end: through any athan pauses, each
+        time resuming where it stopped. Its own process group, so a stop reaches only it.
+        Returns once the session is over, whoever ended it."""
+        end = None
+        while end is None:
+            with self._cv:
+                while not cancel.is_set() and self.owner != command_id:
+                    s = self.suspended
+                    if not (s and s["command_id"] == command_id):
+                        return  # ended or replaced while it was not playing
+                    self._cv.wait()  # the athan has the speaker: wait for it to finish
+                if cancel.is_set():
+                    return
+                pos, self.resume_at = self.resume_at or 0.0, None
+                args = [*self.player, *(["-ss", f"{pos:.1f}"] if pos > 0 else []), str(path)]
+                try:
+                    if not path.exists():
+                        raise OSError("download is gone")
+                    proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                            stderr=subprocess.DEVNULL, start_new_session=True)
+                except OSError:
+                    self.owner = self.media_id = None
+                    end = self._record(command_id, "preempted_by_athan" if pos > 0 else "player_failed")
+                    break
+                self.proc, self.started, self.offset = proc, time.monotonic(), pos
+            LOG.info("▶️ Remote playback %s %s", command_id, f"resumed at {pos:.1f}s" if pos else "started")
+            rc = proc.wait()
+            with self._cv:
+                if self.owner == command_id and self.proc is proc and not cancel.is_set():
+                    self.owner = self.media_id = self.proc = None
+                    end = self._record(command_id, "finished" if rc == 0 else "player_failed")
+                # otherwise the athan paused it (loop and wait) or a stop ended it (loop returns)
+        self._notify(end)
 
     def finish(self, command_id: str, reason: str, proc=None) -> None:
-        """A remote session ended. A late call for a session already stopped, preempted or
-        replaced changes nothing."""
-        with self._lock:
-            if self.owner != command_id or (proc is not None and self.proc is not proc):
+        """A remote session ended. A late call for a session already stopped or replaced
+        changes nothing. A session paused for the athan can end too (its download failed)."""
+        with self._cv:
+            s = self.suspended
+            if proc is None and s and s["command_id"] == command_id:
+                self.suspended = None
+            elif self.owner != command_id or (proc is not None and self.proc is not proc):
                 return
-            self.owner = self.media_id = self.proc = None
+            else:
+                self.owner = self.media_id = self.proc = None
             end = self._record(command_id, reason)
+            self._cv.notify_all()
         self._notify(end)
 
     def stop(self, command_id: str | None, reason: str = "stopped") -> bool:
-        """Stop the named remote session. Anything else, the athan included, is untouched.
-        The speaker stays reserved until the player is gone."""
-        with self._lock:
-            if command_id in (None, "athan") or self.owner != command_id or self.cancel.is_set():
+        """Stop the named remote session, paused for the athan or not. Anything else, the
+        athan included, is untouched. The speaker stays reserved until the player is gone."""
+        with self._cv:
+            s = self.suspended
+            if command_id and s and s["command_id"] == command_id:
+                s["cancel"].set()  # no resume, and a running download stops
+                self.suspended = None
+                end = self._record(command_id, reason)
+                self._cv.notify_all()
+            elif command_id in (None, "athan") or self.owner != command_id or self.cancel.is_set():
                 return False
-            self.cancel.set()
-            proc = self.proc
+            else:
+                self.cancel.set()
+                proc, end = self.proc, None
+        if end:
+            self._notify(end)
+            return True
         if proc:
             self._kill(proc)
         self.finish(command_id, reason)
         return True
 
     def shutdown(self) -> None:
+        with self._lock:
+            paused = self.suspended and self.suspended["command_id"]
+        self.stop(paused, "shutdown")
         self.stop(self.owner, "shutdown")
 
     def _kill(self, proc: subprocess.Popen) -> None:
@@ -390,19 +446,11 @@ class Worker:
         try:
             path, reason = self._download(url, cancel)
             if cancel.is_set():
-                return  # stopped or preempted; whoever did it recorded why
+                return  # stopped; whoever did it recorded why
             if reason:
                 return self.coord.finish(cid, reason)
-            try:
-                proc = self.coord.start(cid, path)
-            except OSError:
-                return self.coord.finish(cid, "player_failed")
-            if proc is None:
-                return
-            LOG.info("▶️ Remote playback %s started", cid)
-            rc = proc.wait()
-            if not cancel.is_set():
-                self.coord.finish(cid, "finished" if rc == 0 else "player_failed", proc)
+            # the file lives for the whole session, so a pause for the athan can resume from it
+            self.coord.run(cid, path, cancel)
         except Exception:
             LOG.exception("❌ Remote playback %s failed", cid)
             self.coord.finish(cid, "download_failed")

@@ -92,8 +92,11 @@ Off unless all three of the first settings are set; the athan never depends on i
 None of these start with `ATHAN_` on purpose: `run_athan.py` logs every `ATHAN_*` variable.
 
 Rules `remote.Coordinator` enforces: every player goes through it. The athan stops remote
-audio first and it does not resume. A remote Play only takes an idle speaker and never
-stops anything. A remote Stop only ends the session it names. To turn the worker off,
+audio first, without waiting, keeping its position; when the athan ends the track resumes
+there (`ffplay -ss`), and a download in progress just keeps going. A restart never
+resumes anything. A remote Play only takes an idle speaker (a session paused for the athan
+counts as busy) and never stops anything. A remote Stop only ends the session it names, and
+on a paused session it cancels the resume. To turn the worker off,
 unset `MEDIA_CENTER_URL` and restart; nothing else changes.
 
 `python3 test_remote.py` checks it against a fake media-center and a fake player (a
