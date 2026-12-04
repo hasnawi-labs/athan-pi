@@ -62,8 +62,9 @@ most one command.
 
 ### Commands
 
-`play`: `media_id`, `title`, `content_url`. `content_url` is absolute and is fetched
-with the same bearer token. Its body is the audio (or a video's audio track, or the
+`play`: `media_id`, `title`, `content_url`, `start_at`. `content_url` is absolute and is fetched
+with the same bearer token. `start_at` is the second to start from, or `null` for the
+beginning; anything but `null` or a number from 0 to under 86400 is `bad_command`. Its body is the audio (or a video's audio track, or the
 video itself when it has none), streamed with a `Content-Length`.
 
 `stop`: `target_command_id`, the Play it ends.
@@ -91,7 +92,7 @@ in acknowledgements.
 | `command_id`, `media_id` | The remote session owning the speaker, when `source` is `media_center` |
 | `error` | `player_missing` or `null` |
 | `last_end` | The most recent remote session that ended: `command_id`, `reason`, `at` |
-| `suspended` | A remote session paused for the athan, or `null`: `command_id`, `media_id`, `position` (seconds it resumes from; `null` while it was still downloading). While it is set, `source` is `athan`. |
+| `suspended` | A remote session paused for the athan, or `null`: `command_id`, `media_id`, `position` (seconds it resumes from; while it was still downloading, the Play's `start_at`). While it is set, `source` is `athan`. |
 
 A Stop whose `target_command_id` is the suspended session cancels the resume.
 
@@ -114,8 +115,10 @@ dispatched command, or `null`), `last_command` (the most recent finished command
 `can_control` (whether this user holds a grant for it).
 
 `POST /media/remote/devices/{device_id}/commands` with `request_id` (a UUID the client
-makes, reused on retry) and either `{"action": "play", "media_id"}` or
+makes, reused on retry) and either `{"action": "play", "media_id", "start_at"?}` or
 `{"action": "stop", "target_command_id"}`. Answers `202` with the queued command.
+`start_at` (optional, seconds, 0 to under 86400) starts the track part-way in, so a phone
+or browser can hand over where it was. Up Next items always start at the beginning.
 Acceptance does not mean playback started: poll the command or the device.
 
 `GET /media/remote/devices/{device_id}/commands/{command_id}` returns one command.
@@ -147,4 +150,5 @@ Errors: `401 unauthenticated`, `403 forbidden`, `404 unknown_device`,
 `404 media_not_found`, `404 not_found` (a Stop whose target is not a Play on this
 device), `409 device_offline`, `409 device_busy` (with `source` and `state`),
 `409 request_id_reused`, `415 unsupported_media`, `422 bad_command` (a Play without
-`media_id` or a Stop without `target_command_id`), `422` for any other malformed body.
+`media_id`, or a Stop with `media_id`, `start_at` or no `target_command_id`), `422` for
+any other malformed body.

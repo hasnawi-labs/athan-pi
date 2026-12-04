@@ -104,7 +104,8 @@
       "expires_at": "2026-12-04T12:00:25Z",
       "media_id": "a3f9c1d2-7e4b-4a6c-8b1d-2e5f9c0a7d64",
       "title": "سورة الكهف",
-      "content_url": "https://media.hasna.io/media/remote/device/commands/0b7a4c2e-1f3d-4e8a-9c6b-5d2f1e0a9b38/content"
+      "content_url": "https://media.hasna.io/media/remote/device/commands/0b7a4c2e-1f3d-4e8a-9c6b-5d2f1e0a9b38/content",
+      "start_at": null
     }
   },
   "sync_response_stop": {

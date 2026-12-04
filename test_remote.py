@@ -316,6 +316,32 @@ def test_athan_during_download():
     print("  ✓ a download keeps going through the athan and plays after it")
 
 
+def test_start_at():
+    e = Env()
+    e.send(dict(e.play(), start_at=42.5))
+    wait_for(e.spawns)
+    assert ss(e.spawns()[0]) == 42.5, e.spawns()
+    e.close()
+    # an athan during the download keeps the asked-for start, and plays from it afterwards
+    e = Env()
+    e.srv.slow = 0.5
+    e.send(dict(e.play(), start_at=90))
+    seen = {}
+    e.coord.native(lambda: (time.sleep(0.9), seen.update(e.coord.snapshot()["suspended"])))
+    assert seen["position"] == 90, seen
+    wait_for(e.spawns)
+    assert ss(e.spawns()[0]) == 90, e.spawns()
+    e.close()
+    e = Env()
+    for gen, bad in enumerate(["12", -1, True, float("nan"), 86400], start=1):
+        cmd = e.send(dict(e.play(gen=gen), start_at=bad))
+        e.worker.sync_once()
+        assert e.acks()[cmd["command_id"]] == ("failed", "bad_command"), bad
+    assert not e.srv.downloads
+    e.close()
+    print("  ✓ a Play can start part-way in, through an athan during its download")
+
+
 def test_stop_during_the_athan_cancels_the_resume():
     e = Env()
     cmd = e.send(e.play(gen=1))
@@ -519,6 +545,7 @@ if __name__ == "__main__":
     test_athan_pauses_and_resumes()
     test_second_athan_keeps_counting()
     test_athan_during_download()
+    test_start_at()
     test_stop_during_the_athan_cancels_the_resume()
     test_resume_that_cannot_start()
     test_stop_targets_one_session()

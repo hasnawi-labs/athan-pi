@@ -105,7 +105,8 @@ class Coordinator:
             victim = self.owner if self.owner not in (None, "athan") else None
             proc = self.proc
             if victim:
-                pos = self.offset + (time.monotonic() - self.started) if proc else None
+                # still downloading: it starts where the Play asked, once it gets the speaker back
+                pos = self.offset + (time.monotonic() - self.started) if proc else self.resume_at
                 self.suspended = {"command_id": victim, "media_id": self.media_id,
                                   "position": pos, "cancel": self.cancel}
             self.owner, self.media_id, self.proc = "athan", None, None
@@ -123,14 +124,14 @@ class Coordinator:
                     self.resume_at = s["position"]
                 self._cv.notify_all()
 
-    def reserve(self, command_id: str, media_id: str) -> threading.Event | None:
+    def reserve(self, command_id: str, media_id: str, start_at: float | None = None) -> threading.Event | None:
         """Take an idle speaker for a remote Play, or None when anything at all holds it,
-        a session paused for the athan included."""
+        a session paused for the athan included. `start_at` is the second it starts from."""
         with self._lock:
             if self.owner is not None or self.suspended or self.error:
                 return None
             self.owner, self.media_id, self.proc = command_id, media_id, None
-            self.resume_at = None
+            self.resume_at = start_at
             self.cancel = threading.Event()
             return self.cancel
 
@@ -138,7 +139,7 @@ class Coordinator:
         """Play a reserved, downloaded session to its end: through any athan pauses, each
         time resuming where it stopped. Its own process group, so a stop reaches only it.
         Returns once the session is over, whoever ended it."""
-        end = None
+        end, first = None, True
         while end is None:
             with self._cv:
                 while not cancel.is_set() and self.owner != command_id:
@@ -157,10 +158,12 @@ class Coordinator:
                                             stderr=subprocess.DEVNULL, start_new_session=True)
                 except OSError:
                     self.owner = self.media_id = None
-                    end = self._record(command_id, "preempted_by_athan" if pos > 0 else "player_failed")
+                    end = self._record(command_id, "player_failed" if first else "preempted_by_athan")
                     break
                 self.proc, self.started, self.offset = proc, time.monotonic(), pos
-            LOG.info("▶️ Remote playback %s %s", command_id, f"resumed at {pos:.1f}s" if pos else "started")
+            LOG.info("▶️ Remote playback %s %s%s", command_id, "started" if first else "resumed",
+                     f" at {pos:.1f}s" if pos else "")
+            first = False
             rc = proc.wait()
             with self._cv:
                 if self.owner == command_id and self.proc is proc and not cancel.is_set():
@@ -420,6 +423,8 @@ class Worker:
                 media = str(uuid.UUID(cmd["media_id"]))
                 url = cmd["content_url"]
                 assert isinstance(url, str) and self.same_origin(url)
+                start_at = cmd.get("start_at")  # optional: carry on where a phone or browser was
+                assert start_at is None or (type(start_at) in (int, float) and 0 <= start_at < 86400)
             elif action == "stop":
                 target = str(uuid.UUID(cmd["target_command_id"]))
             else:
@@ -434,7 +439,7 @@ class Worker:
             return self._ack(cid, gen, "applied" if stopped else "rejected",
                              None if stopped else "stale_stop")
 
-        cancel = self.coord.reserve(cid, media)
+        cancel = self.coord.reserve(cid, media, start_at)
         if cancel is None:
             return self._ack(cid, gen, "rejected", "device_busy")
         self._ack(cid, gen, "applied", None, session=cid)
