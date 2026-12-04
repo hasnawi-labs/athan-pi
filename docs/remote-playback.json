@@ -56,7 +56,8 @@
         "at": "2026-12-04T11:57:01Z"
       },
       "suspended": null,
-      "position": 12.4
+      "position": 12.4,
+      "download": null
     },
     "acks": [
       {
@@ -80,7 +81,8 @@
       "error": null,
       "last_end": null,
       "suspended": null,
-      "position": null
+      "position": null,
+      "download": null
     },
     "acks": []
   },
@@ -174,7 +176,8 @@
         "media_id": "a3f9c1d2-7e4b-4a6c-8b1d-2e5f9c0a7d64",
         "position": 754.2
       },
-      "position": null
+      "position": null,
+      "download": null
     },
     "acks": []
   },
@@ -186,5 +189,31 @@
   },
   "browser_step_request": {
     "by": -1
+  },
+  "sync_request_downloading": {
+    "protocol_version": 1,
+    "boot_id": "6f1c2d0e-3b7a-4c55-9a51-0d3e8f2b7c11",
+    "report_seq": 43,
+    "playback": {
+      "state": "starting",
+      "source": "media_center",
+      "busy": true,
+      "command_id": "0b7a4c2e-1f3d-4e8a-9c6b-5d2f1e0a9b38",
+      "media_id": "a3f9c1d2-7e4b-4a6c-8b1d-2e5f9c0a7d64",
+      "error": null,
+      "last_end": null,
+      "suspended": null,
+      "position": null,
+      "download": {
+        "received": 12582912,
+        "total": 26062438
+      }
+    },
+    "acks": []
+  },
+  "browser_pause_request": {
+    "request_id": "9b1c7e3a-2d4f-4a8b-9c6e-1f0a2b3c4d5e",
+    "action": "pause",
+    "target_command_id": "0b7a4c2e-1f3d-4e8a-9c6b-5d2f1e0a9b38"
   }
 }

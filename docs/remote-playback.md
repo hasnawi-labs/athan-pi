@@ -69,14 +69,20 @@ video itself when it has none), streamed with a `Content-Length`.
 
 `stop`: `target_command_id`, the Play it ends.
 
+`pause`, `resume`: `target_command_id`, the Play they act on. Pause stops the player and
+keeps its place, as the athan does, and the session keeps the speaker (`busy`, state
+`paused`); paused while still downloading, it just does not start. Resume carries on from
+that place. A session paused during the athan stays paused when the athan ends, and a
+Resume then lets it carry on once the athan is over. Stop ends a paused session.
+
 ### Acknowledgements
 
 An acknowledgement records the Pi's decision on a command, made at once:
 
 | `outcome` | Meaning | `reason` |
 |---|---|---|
-| `applied` | Play: the speaker was idle and is now reserved for this command; download has started. Stop: the target was the current remote session and has been stopped. | `null` |
-| `rejected` | The command was valid but not carried out. | `device_busy`, `expired`, `stale_stop` |
+| `applied` | Play: the speaker was idle and is now reserved for this command; download has started. Stop, Pause, Resume: the target was the current remote session (or the one the athan holds) and it was done. | `null` |
+| `rejected` | The command was valid but not carried out. `stale_stop`: the target is not the current session, for a Pause or Resume too. | `device_busy`, `expired`, `stale_stop` |
 | `failed` | The command could not be understood. | `bad_command` |
 
 What happens after `applied` (download, playback, the end) shows up in `playback`, not
@@ -86,14 +92,15 @@ in acknowledgements.
 
 | Field | Values |
 |---|---|
-| `state` | `idle`, `starting` (reserved, downloading), `playing` (player process running; this is not proof of sound), `error` (the worker cannot play at all, see `error`) |
+| `state` | `idle`, `starting` (reserved, downloading), `playing` (player process running; this is not proof of sound), `paused` (a remote session paused from media-center: it still holds the speaker), `error` (the worker cannot play at all, see `error`) |
 | `source` | `none`, `media_center`, `athan`, `native_other`, `unknown` |
 | `busy` | `true` unless `state` is `idle` and `source` is `none` |
 | `command_id`, `media_id` | The remote session owning the speaker, when `source` is `media_center` |
 | `error` | `player_missing` or `null` |
 | `last_end` | The most recent remote session that ended: `command_id`, `reason`, `at` |
 | `suspended` | A remote session paused for the athan, or `null`: `command_id`, `media_id`, `position` (seconds it resumes from; while it was still downloading, the Play's `start_at`). While it is set, `source` is `athan`. |
-| `position` | Seconds into the remote track playing now, or `null` (nothing playing, still downloading, or an older Pi). Previous on media-center reads it. |
+| `position` | Seconds into the remote track playing now, or `null` (nothing playing, still downloading, or an older Pi). Previous on media-center reads it. While `paused`, the place it will resume from. |
+| `download` | While the track downloads: `received` bytes, of `total` (`null` when the server sent no length). Otherwise `null`. |
 
 A Stop whose `target_command_id` is the suspended session cancels the resume.
 
@@ -117,7 +124,8 @@ dispatched command, or `null`), `last_command` (the most recent finished command
 
 `POST /media/remote/devices/{device_id}/commands` with `request_id` (a UUID the client
 makes, reused on retry) and either `{"action": "play", "media_id", "start_at"?, "context"?}`
-or `{"action": "stop", "target_command_id"}`. Answers `202` with the queued command.
+or `{"action": "stop" | "pause" | "resume", "target_command_id"}`. Answers `202` with the
+queued command. A Pause sent before its Play was delivered waits behind it; a Stop cancels it.
 `start_at` (optional, seconds, 0 to under 86400) starts the track part-way in, so a phone
 or browser can hand over where it was. Items the list starts always start at the beginning.
 `context` (optional) is the list the Play came from, as the app's player would walk it:

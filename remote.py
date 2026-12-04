@@ -36,7 +36,7 @@ GRACE_SECONDS = 2.0  # a remote player gets this long to exit before SIGKILL
 # Cloudflare refuses urllib's default "Python-urllib/3.x" with error 1010, so name ourselves.
 USER_AGENT = "athan-pi/1"
 MAX_BACKOFF = 30
-DOWNLOAD_TIMEOUT = 600
+DOWNLOAD_TIMEOUT = 1800  # a big track over the Pi's Wi-Fi and the tunnel takes minutes
 MIN_FREE_BYTES = 200 * 1024 * 1024
 KEEP_ACKS = 50  # acknowledgements remembered on disk, for re-sending to a repeated command
 
@@ -71,21 +71,25 @@ class Coordinator:
         self.started = self.offset = 0.0  # the running player's monotonic start and its -ss
         self.resume_at: float | None = None  # where a session given back by the athan restarts
         self.suspended: dict | None = None  # the remote session the athan paused
+        self.paused = False  # the remote session was paused from media-center; it keeps its place
+        self.got: tuple[int, int] | None = None  # bytes downloaded so far, of how many (0: unknown)
         self.cancel = threading.Event()
         self.error: str | None = None
         self.last_end: dict | None = None
 
     def snapshot(self) -> dict:
         with self._lock:
-            owner, media, proc, error, last_end, susp = (
-                self.owner, self.media_id, self.proc, self.error, self.last_end, self.suspended)
+            owner, media, proc, error, last_end, susp, paused, got = (
+                self.owner, self.media_id, self.proc, self.error, self.last_end, self.suspended,
+                self.paused, self.got)
             # how far into the track: counted from where this player started (its -ss)
-            at = self.offset + (time.monotonic() - self.started) if proc else None
+            at = self.offset + (time.monotonic() - self.started) if proc else (
+                self.resume_at if paused else None)
         remote = owner not in (None, "athan")
         if owner == "athan":
             state, source = "playing", "athan"
         elif remote:
-            state, source = ("playing" if proc else "starting"), "media_center"
+            state, source = ("paused" if paused else "playing" if proc else "starting"), "media_center"
         else:
             state, source = ("error" if error else "idle"), "none"
         pos = susp and susp["position"]
@@ -98,6 +102,7 @@ class Coordinator:
             "suspended": susp and {"command_id": susp["command_id"], "media_id": susp["media_id"],
                                    "position": None if pos is None else round(pos, 1)},
             "position": round(at, 1) if remote and at is not None else None,
+            "download": {"received": got[0], "total": got[1] or None} if remote and got else None,
         }
 
     def native(self, play):
@@ -111,8 +116,8 @@ class Coordinator:
                 # still downloading: it starts where the Play asked, once it gets the speaker back
                 pos = self.offset + (time.monotonic() - self.started) if proc else self.resume_at
                 self.suspended = {"command_id": victim, "media_id": self.media_id,
-                                  "position": pos, "cancel": self.cancel}
-            self.owner, self.media_id, self.proc = "athan", None, None
+                                  "position": pos, "cancel": self.cancel, "paused": self.paused}
+            self.owner, self.media_id, self.proc, self.paused = "athan", None, None, False
         if victim:
             LOG.info("🕌 Pausing remote playback for the athan")
             if proc:
@@ -124,7 +129,7 @@ class Coordinator:
                 self.owner, s, self.suspended = None, self.suspended, None
                 if s and not s["cancel"].is_set():  # not stopped meanwhile: give it back
                     self.owner, self.media_id, self.cancel = s["command_id"], s["media_id"], s["cancel"]
-                    self.resume_at = s["position"]
+                    self.resume_at, self.paused = s["position"], s["paused"]  # still paused if it was
                 self._cv.notify_all()
 
     def reserve(self, command_id: str, media_id: str, start_at: float | None = None) -> threading.Event | None:
@@ -134,7 +139,7 @@ class Coordinator:
             if self.owner is not None or self.suspended or self.error:
                 return None
             self.owner, self.media_id, self.proc = command_id, media_id, None
-            self.resume_at = start_at
+            self.resume_at, self.paused, self.got = start_at, False, None
             self.cancel = threading.Event()
             return self.cancel
 
@@ -145,11 +150,12 @@ class Coordinator:
         end, first = None, True
         while end is None:
             with self._cv:
-                while not cancel.is_set() and self.owner != command_id:
-                    s = self.suspended
-                    if not (s and s["command_id"] == command_id):
-                        return  # ended or replaced while it was not playing
-                    self._cv.wait()  # the athan has the speaker: wait for it to finish
+                while not cancel.is_set() and (self.owner != command_id or self.paused):
+                    if self.owner != command_id:
+                        s = self.suspended
+                        if not (s and s["command_id"] == command_id):
+                            return  # ended or replaced while it was not playing
+                    self._cv.wait()  # the athan has the speaker, or someone paused it
                 if cancel.is_set():
                     return
                 pos, self.resume_at = self.resume_at or 0.0, None
@@ -172,8 +178,48 @@ class Coordinator:
                 if self.owner == command_id and self.proc is proc and not cancel.is_set():
                     self.owner = self.media_id = self.proc = None
                     end = self._record(command_id, "finished" if rc == 0 else "player_failed")
-                # otherwise the athan paused it (loop and wait) or a stop ended it (loop returns)
+                # otherwise the athan or a pause stopped it (loop and wait) or a stop ended it
         self._notify(end)
+
+    def pause(self, command_id: str) -> bool:
+        """Pause the named remote session: its player stops and its place is kept, as for
+        the athan, and the speaker stays its own. Still downloading, it just will not start.
+        Paused while the athan plays, it stays paused once the athan ends."""
+        with self._cv:
+            s = self.suspended
+            if command_id and s and s["command_id"] == command_id:
+                s["paused"] = True
+                return True
+            if command_id in (None, "athan") or self.owner != command_id or self.cancel.is_set():
+                return False
+            proc, self.proc, self.paused = self.proc, None, True
+            if proc:
+                self.resume_at = self.offset + (time.monotonic() - self.started)
+        if proc:
+            LOG.info("⏸️ Remote playback %s paused at %.1fs", command_id, self.resume_at)
+            self._kill(proc)
+        return True
+
+    def resume(self, command_id: str) -> bool:
+        """Carry the named session on from where it was paused; during the athan, once the
+        athan ends."""
+        with self._cv:
+            s = self.suspended
+            if command_id and s and s["command_id"] == command_id:
+                s["paused"] = False
+                return True
+            if command_id in (None, "athan") or self.owner != command_id or self.cancel.is_set():
+                return False
+            self.paused = False
+            self._cv.notify_all()
+            return True
+
+    def downloading(self, command_id: str, got: tuple[int, int] | None) -> None:
+        """How far the session's download is, for the report; None once it is over."""
+        with self._lock:
+            s = self.suspended
+            if self.owner == command_id or (s and s["command_id"] == command_id):
+                self.got = got
 
     def finish(self, command_id: str, reason: str, proc=None) -> None:
         """A remote session ended. A late call for a session already stopped or replaced
@@ -428,7 +474,7 @@ class Worker:
                 assert isinstance(url, str) and self.same_origin(url)
                 start_at = cmd.get("start_at")  # optional: carry on where a phone or browser was
                 assert start_at is None or (type(start_at) in (int, float) and 0 <= start_at < 86400)
-            elif action == "stop":
+            elif action in ("stop", "pause", "resume"):
                 target = str(uuid.UUID(cmd["target_command_id"]))
             else:
                 raise ValueError(action)
@@ -437,10 +483,10 @@ class Worker:
         if self.server_now() >= expires:
             return self._ack(cid, gen, "rejected", "expired")
 
-        if action == "stop":
-            stopped = self.coord.stop(target)
-            return self._ack(cid, gen, "applied" if stopped else "rejected",
-                             None if stopped else "stale_stop")
+        if action != "play":
+            done = {"stop": self.coord.stop, "pause": self.coord.pause, "resume": self.coord.resume}[action](target)
+            # stale_stop: the target is not the current session, for a Pause or Resume too
+            return self._ack(cid, gen, "applied" if done else "rejected", None if done else "stale_stop")
 
         cancel = self.coord.reserve(cid, media, start_at)
         if cancel is None:
@@ -452,7 +498,8 @@ class Worker:
     def _play(self, cid: str, url: str, cancel: threading.Event) -> None:
         path = None
         try:
-            path, reason = self._download(url, cancel)
+            path, reason = self._download(url, cancel, cid)
+            self.coord.downloading(cid, None)
             if cancel.is_set():
                 return  # stopped; whoever did it recorded why
             if reason:
@@ -466,7 +513,7 @@ class Worker:
             if path:
                 path.unlink(missing_ok=True)
 
-    def _download(self, url: str, cancel: threading.Event) -> tuple[Path | None, str | None]:
+    def _download(self, url: str, cancel: threading.Event, cid: str = "") -> tuple[Path | None, str | None]:
         """The whole file, into the private directory. The token stays in this process: the
         player only ever sees a local path."""
         part = None
@@ -490,6 +537,7 @@ class Worker:
                         if got > self.max_bytes:
                             return None, "too_large"
                         f.write(chunk)
+                        self.coord.downloading(cid, (got, size))
             if size and got != size:
                 return None, "download_failed"
             done, part = part, None

@@ -96,7 +96,10 @@ audio first, without waiting, keeping its position; when the athan ends the trac
 there (`ffplay -ss`), and a download in progress just keeps going. A restart never
 resumes anything. A remote Play only takes an idle speaker (a session paused for the athan
 counts as busy) and never stops anything. A remote Stop only ends the session it names, and
-on a paused session it cancels the resume. To turn the worker off,
+on a paused session it cancels the resume. A remote Pause stops the player the same way
+the athan does and keeps the speaker; Resume carries on from there, and a session paused
+from media-center stays paused through an athan. While a track downloads, its progress
+goes out in each report. To turn the worker off,
 unset `MEDIA_CENTER_URL` and restart; nothing else changes.
 
 `python3 test_remote.py` checks it against a fake media-center and a fake player (a
