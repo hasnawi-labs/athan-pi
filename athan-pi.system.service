@@ -10,6 +10,15 @@ Restart=on-failure
 RestartSec=10
 # Optional: set ATHAN_* env vars here or via EnvironmentFile=
 # Environment=ATHAN_SKIP=Dhuhr
+# Remote playback from media-center (docs/remote-playback.md). Off while these are unset.
+# Environment=MEDIA_CENTER_URL=https://media.hasna.io
+# Environment=WORKOS_AUTHKIT_DOMAIN=venerable-pulse-14-staging.authkit.app
+# Environment=WORKOS_CLIENT_ID=client_...
+# The M2M client secret as a file only this service can read (root-owned, mode 0600):
+# LoadCredential=workos-client-secret:/etc/athan-pi/workos-client-secret
+# Private state and downloads, at /var/lib/athan-pi:
+# StateDirectory=athan-pi
+# StateDirectoryMode=0700
 
 [Install]
 WantedBy=multi-user.target

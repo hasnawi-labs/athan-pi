@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Athan-Pi is a prayer times alert system for headless Linux devices (primarily Raspberry Pi). Prayer times for the whole year live in `prayer-times.json`, extracted from IslamicFinder monthly screenshots; the app plays the corresponding athan MP3 at each prayer time using `ffplay`. No network, no third-party packages — standard library only.
+Athan-Pi is a prayer times alert system for headless Linux devices (primarily Raspberry Pi). Prayer times for the whole year live in `prayer-times.json`, extracted from IslamicFinder monthly screenshots; the app plays the corresponding athan MP3 at each prayer time using `ffplay`. The athan itself needs no network and no third-party packages: standard library only.
 
 ## Setup & Running
 
@@ -12,8 +12,8 @@ Athan-Pi is a prayer times alert system for headless Linux devices (primarily Ra
 # Run (no venv, no install step)
 python3 run_athan.py
 
-# Self-check (validates prayer-times.json and the scheduling logic)
-python3 test_athan.py
+# Self-checks (prayer-times.json and scheduling; remote playback, no audio or network)
+python3 test_athan.py && python3 test_remote.py
 
 # Test audio playback (plays athan immediately, then runs normally)
 ATHAN_TEST_PLAY=Dhuhr python3 run_athan.py
@@ -50,7 +50,8 @@ sudo journalctl -u athan-pi -f
 - `run_athan.py` — main entry point; scheduling, playback, and counter logic
 - `config.py` — settings from environment variables with defaults
 - `tools/extract_prayer_times.py` — screenshots → `prayer-times.json`
-- `test_athan.py` — runnable self-check
+- `remote.py`: remote playback from media-center, the speaker coordinator and sync worker
+- `test_athan.py`, `test_remote.py`: runnable self-checks
 
 **Persistent state** (gitignored):
 - `.athan_counters.json` — persistent play counters per prayer (tracked since 2026-02-28)
@@ -71,3 +72,29 @@ All configuration is via environment variables (see `config.py`):
 Prayer names: `Fajr`, `Dhuhr`, `Asr`, `Maghrib`, `Isha`
 
 Audio files must be named `<lowercase_prayer>.mp3` (e.g. `fajr.mp3`). Fajr also supports `fajr-2.mp3` as an alternate.
+
+### Remote playback (optional)
+
+media-center can start a library item on this Pi (`remote.py`, protocol in
+`docs/remote-playback.md`, shared with media-center; change both repos together). A daemon
+thread polls media-center over HTTPS with a WorkOS M2M token; nothing listens on the Pi.
+Off unless all three of the first settings are set; the athan never depends on it.
+
+| Variable | Default | Description |
+|---|---|---|
+| `MEDIA_CENTER_URL` | unset | e.g. `https://media.hasna.io` (https only, except localhost) |
+| `WORKOS_AUTHKIT_DOMAIN` | unset | Token endpoint host, e.g. `venerable-pulse-14-staging.authkit.app` |
+| `WORKOS_CLIENT_ID` | unset | The Pi's M2M application client ID |
+| `WORKOS_CLIENT_SECRET_FILE` | `$CREDENTIALS_DIRECTORY/workos-client-secret` | The secret, as a file. Never an env var |
+| `REMOTE_STATE_DIR` | `$STATE_DIRECTORY`, else `~/.local/state/athan-pi` | Private (0700): acks, session marker, downloads |
+| `REMOTE_MAX_MB` | `1024` | Largest track it will download |
+
+None of these start with `ATHAN_` on purpose: `run_athan.py` logs every `ATHAN_*` variable.
+
+Rules `remote.Coordinator` enforces: every player goes through it. The athan stops remote
+audio first and it does not resume. A remote Play only takes an idle speaker and never
+stops anything. A remote Stop only ends the session it names. To turn the worker off,
+unset `MEDIA_CENTER_URL` and restart; nothing else changes.
+
+`python3 test_remote.py` checks it against a fake media-center and a fake player (a
+sleeping python process), with no audio and no network.
