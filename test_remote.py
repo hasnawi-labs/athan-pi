@@ -7,6 +7,8 @@ No audio and no network: a fake media-center and WorkOS run on 127.0.0.1, and th
 import json
 import logging
 import os
+import shutil
+import types
 import sys
 import tempfile
 import threading
@@ -147,9 +149,10 @@ class Env:
     def spawns(self) -> list:
         return self.log.read_text().splitlines() if self.log.exists() else []
 
-    def play(self, gen=1, url="/content", expires_in=25, cid=None):
+    def play(self, gen=1, url="/content", expires_in=25, cid=None, media=None):
         cmd = dict(FIXTURES["sync_response_play"]["command"])
-        cmd.update(command_id=cid or str(uuid.uuid4()), generation=gen,
+        # a fresh media id each time, so no test plays another's kept copy by accident
+        cmd.update(command_id=cid or str(uuid.uuid4()), generation=gen, media_id=media or str(uuid.uuid4()),
                    content_url=self.srv.url + url, expires_at=iso(self.srv.now() + timedelta(seconds=expires_in)))
         return cmd
 
@@ -212,8 +215,9 @@ def test_play_to_the_end():
     e.worker.sync_once()
     assert len(e.spawns()) == 1
     path = e.spawns()[0]
-    assert path.startswith(str(e.tmp / "state" / "downloads")) and TOKEN_PREFIX not in path
-    assert not list((e.tmp / "state" / "downloads").iterdir()), "download not cleaned up"
+    assert path == str(e.tmp / "state" / "cache" / cmd["media_id"]) and TOKEN_PREFIX not in path
+    assert not list((e.tmp / "state" / "downloads").iterdir()), "a partial download was left behind"
+    assert Path(path).exists(), "the finished track is kept for next time"
     assert e.srv.downloads == [f"Bearer {TOKEN_PREFIX}1"], "content fetched with the M2M token"
     e.close()
     print("  ✓ play, natural end, duplicate delivery, cleanup")
@@ -272,8 +276,9 @@ def test_athan_pauses_and_resumes():
     wait_for(lambda: e.coord.snapshot()["state"] == "idle")
     assert e.coord.last_end == {**e.coord.last_end, "command_id": cmd["command_id"], "reason": "finished"}
     assert e.coord.snapshot()["suspended"] is None
-    # deleted by the play thread just after the session ends
-    wait_for(lambda: not list((e.tmp / "state" / "downloads").iterdir()))
+    # the track is kept for next time; nothing partial is left
+    assert (e.tmp / "state" / "cache" / cmd["media_id"]).exists()
+    assert not list((e.tmp / "state" / "downloads").iterdir())
     e.close()
     print("  ✓ the athan pauses remote playback, which resumes where it stopped")
 
@@ -400,6 +405,47 @@ def test_download_progress():
     assert e.coord.snapshot()["download"] is None, "progress cleared once it is in"
     e.close()
     print("  ✓ download progress is reported while it runs")
+
+
+def test_kept_tracks():
+    e = Env()
+    os.environ["FAKE_SECONDS"] = "0.1"
+    media = str(uuid.uuid4())
+    e.send(e.play(gen=1, media=media))
+    wait_for(lambda: len(e.spawns()) == 1 and e.coord.snapshot()["state"] == "idle")
+    kept = e.tmp / "state" / "cache" / media
+    os.utime(kept, (1, 1))  # as if last played long ago
+    e.send(e.play(gen=2, media=media))  # the same track again: no download
+    wait_for(lambda: len(e.spawns()) == 2 and e.coord.snapshot()["state"] == "idle")
+    assert len(e.srv.downloads) == 1 and e.spawns()[1] == str(kept), e.spawns()
+    assert time.time() - kept.stat().st_mtime < 60, "playing it again keeps it another 30 days"
+
+    # unplayed for 30 days: swept, unless the speaker holds it right now
+    stale, held = e.tmp / "state" / "cache" / str(uuid.uuid4()), e.tmp / "state" / "cache" / str(uuid.uuid4())
+    for f in (stale, held):
+        f.write_bytes(b"x")
+        os.utime(f, (time.time() - 31 * 86400,) * 2)
+    e.coord.media_id = held.name
+    e.worker.sweep()
+    assert not stale.exists() and held.exists() and kept.exists()
+
+    # short of room: the least recently played go first, never the one in use
+    newer = e.tmp / "state" / "cache" / str(uuid.uuid4())
+    newer.write_bytes(b"x")
+    os.utime(kept, (time.time() - 5 * 86400,) * 2)
+    cache, real = e.tmp / "state" / "cache", remote.shutil.disk_usage
+    files = len(list(cache.iterdir()))
+    # each file dropped frees 100 bytes; a 100-byte download needs exactly one gone
+    remote.shutil.disk_usage = lambda _: types.SimpleNamespace(free=100 * (files - len(list(cache.iterdir()))))
+    e.worker.min_free = 0
+    try:
+        e.worker.sweep(need=100)
+    finally:
+        remote.shutil.disk_usage = real
+    assert not kept.exists() and newer.exists() and held.exists(), "oldest first, never the one in use"
+    e.coord.media_id = None
+    e.close()
+    print("  ✓ tracks are kept: replayed without a download, swept after 30 days unplayed or for room")
 
 
 def test_stop_during_the_athan_cancels_the_resume():
@@ -608,6 +654,7 @@ if __name__ == "__main__":
     test_start_at()
     test_pause_and_resume()
     test_download_progress()
+    test_kept_tracks()
     test_stop_during_the_athan_cancels_the_resume()
     test_resume_that_cannot_start()
     test_stop_targets_one_session()

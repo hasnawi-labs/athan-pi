@@ -65,7 +65,10 @@ most one command.
 `play`: `media_id`, `title`, `content_url`, `start_at`. `content_url` is absolute and is fetched
 with the same bearer token. `start_at` is the second to start from, or `null` for the
 beginning; anything but `null` or a number from 0 to under 86400 is `bad_command`. Its body is the audio (or a video's audio track, or the
-video itself when it has none), streamed with a `Content-Length`.
+video itself when it has none), streamed with a `Content-Length`. The Pi keeps each
+track it has fetched, by `media_id`, and plays that copy instead of fetching again; a copy
+goes once it has not played for 30 days, or sooner, least recently played first, when the
+disk needs room. So a Play may never fetch its `content_url`.
 
 `stop`: `target_command_id`, the Play it ends.
 
