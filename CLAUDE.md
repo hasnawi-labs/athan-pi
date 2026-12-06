@@ -86,7 +86,7 @@ Off unless all three of the first settings are set; the athan never depends on i
 | `WORKOS_AUTHKIT_DOMAIN` | unset | Token endpoint host, e.g. `venerable-pulse-14-staging.authkit.app` |
 | `WORKOS_CLIENT_ID` | unset | The Pi's M2M application client ID |
 | `WORKOS_CLIENT_SECRET_FILE` | `$CREDENTIALS_DIRECTORY/workos-client-secret` | The secret, as a file. Never an env var |
-| `REMOTE_STATE_DIR` | `$STATE_DIRECTORY`, else `~/.local/state/athan-pi` | Private (0700): acks, session marker, downloads |
+| `REMOTE_STATE_DIR` | `$STATE_DIRECTORY`, else `~/.local/state/athan-pi` | Private (0700): acks, session marker, downloads in progress, kept tracks (`cache/`) |
 | `REMOTE_MAX_MB` | `1024` | Largest track it will download |
 
 None of these start with `ATHAN_` on purpose: `run_athan.py` logs every `ATHAN_*` variable.
@@ -99,7 +99,10 @@ counts as busy) and never stops anything. A remote Stop only ends the session it
 on a paused session it cancels the resume. A remote Pause stops the player the same way
 the athan does and keeps the speaker; Resume carries on from there, and a session paused
 from media-center stays paused through an athan. While a track downloads, its progress
-goes out in each report. To turn the worker off,
+goes out in each report. A finished download is kept in `cache/` under its media id and
+played from there next time; `Worker.sweep()` drops copies not played for 30 days (hourly)
+and, before a download that would not fit, the least recently played ones, never the
+track the speaker holds. To turn the worker off,
 unset `MEDIA_CENTER_URL` and restart; nothing else changes.
 
 `python3 test_remote.py` checks it against a fake media-center and a fake player (a

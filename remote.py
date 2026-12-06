@@ -38,6 +38,7 @@ USER_AGENT = "athan-pi/1"
 MAX_BACKOFF = 30
 DOWNLOAD_TIMEOUT = 1800  # a big track over the Pi's Wi-Fi and the tunnel takes minutes
 MIN_FREE_BYTES = 200 * 1024 * 1024
+CACHE_DAYS = 30  # a kept track goes once it has not played for this long
 KEEP_ACKS = 50  # acknowledgements remembered on disk, for re-sending to a repeated command
 
 # The codes the protocol allows, checked against docs/remote-playback.json by the tests.
@@ -317,6 +318,12 @@ class Worker:
         os.chmod(self.downloads, 0o700)
         for leftover in self.downloads.iterdir():  # a crash mid-download leaves these
             leftover.unlink()
+        # finished downloads, kept by media id so playing one again needs no download;
+        # a file's mtime is when it last played
+        self.cache = Path(state_dir) / "cache"
+        self.cache.mkdir(exist_ok=True)
+        os.chmod(self.cache, 0o700)
+        self.sweep()
 
         self.state = self._load()
         if self.state["session"]:
@@ -418,6 +425,8 @@ class Worker:
     def run(self, stop: threading.Event) -> None:
         delay = 0.0
         while not stop.is_set():
+            if time.monotonic() - self._swept > 3600:
+                self.sweep()
             try:
                 self.sync_once()
                 delay, wait = 0.0, self.poll
@@ -492,26 +501,53 @@ class Worker:
         if cancel is None:
             return self._ack(cid, gen, "rejected", "device_busy")
         self._ack(cid, gen, "applied", None, session=cid)
-        threading.Thread(target=self._play, args=(cid, url, cancel), daemon=True,
+        threading.Thread(target=self._play, args=(cid, url, cancel, media), daemon=True,
                          name=f"remote-{cid[:8]}").start()
 
-    def _play(self, cid: str, url: str, cancel: threading.Event) -> None:
-        path = None
+    def _play(self, cid: str, url: str, cancel: threading.Event, media: str) -> None:
+        kept = self.cache / media  # media is a parsed UUID, so this stays inside the cache
         try:
-            path, reason = self._download(url, cancel, cid)
-            self.coord.downloading(cid, None)
+            if kept.exists():
+                LOG.info("💾 Remote playback %s from the Pi's own copy", cid)
+                path, reason = kept, None
+            else:
+                path, reason = self._download(url, cancel, cid)
+                self.coord.downloading(cid, None)
+                if path:  # whole and checked: keep it for next time
+                    path = path.replace(kept)
             if cancel.is_set():
                 return  # stopped; whoever did it recorded why
             if reason:
                 return self.coord.finish(cid, reason)
-            # the file lives for the whole session, so a pause for the athan can resume from it
+            os.utime(path)  # played now, so it stays another CACHE_DAYS
+            # the file outlives the session, so a pause or the athan can resume from it
             self.coord.run(cid, path, cancel)
         except Exception:
             LOG.exception("❌ Remote playback %s failed", cid)
             self.coord.finish(cid, "download_failed")
-        finally:
-            if path:
-                path.unlink(missing_ok=True)
+
+    def _in_use(self) -> set[str]:
+        """Media the speaker holds now, playing or paused: never swept."""
+        with self.coord._lock:
+            s = self.coord.suspended
+            return {m for m in (self.coord.media_id, s and s["media_id"]) if m}
+
+    def sweep(self, need: int = 0) -> None:
+        """Drop kept tracks not played for CACHE_DAYS. With `need`, also the least recently
+        played ones until that many more bytes fit above MIN_FREE_BYTES."""
+        self._swept = time.monotonic()
+        keep, old = self._in_use(), time.time() - CACHE_DAYS * 86400
+        kept = []
+        for f in self.cache.iterdir():
+            try:
+                kept.append((f.stat().st_mtime, f))
+            except OSError:
+                pass
+        for played, f in sorted(kept):
+            short = need and shutil.disk_usage(self.cache).free - need < self.min_free
+            if f.name not in keep and (played < old or short):
+                f.unlink(missing_ok=True)
+                LOG.info("🧹 Dropped the Pi's copy of %s (%s)", f.name, "room" if short else "unplayed 30 days")
 
     def _download(self, url: str, cancel: threading.Event, cid: str = "") -> tuple[Path | None, str | None]:
         """The whole file, into the private directory. The token stays in this process: the
@@ -522,6 +558,8 @@ class Worker:
                 size = int(r.headers.get("Content-Length") or 0)
                 if size > self.max_bytes:
                     return None, "too_large"
+                if shutil.disk_usage(self.downloads).free - size < self.min_free:
+                    self.sweep(need=size)  # older kept tracks make way first
                 if shutil.disk_usage(self.downloads).free - size < self.min_free:
                     return None, "no_disk_space"
                 fd, name = tempfile.mkstemp(dir=self.downloads)
