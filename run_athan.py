@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Athan Pi: read prayer times from prayer-times.json (a year of local
+Athan Pi: read prayer times from prayer-times/json/<year>.json (local
 wall-clock times), tick every 5 seconds, and play
 the corresponding audio when each prayer time is reached. Fully offline.
 """
@@ -23,7 +23,7 @@ from config import (
     ATHAN_AUDIO_DIR,
     PRAYERS,
     SKIP_PRAYERS,
-    TIMES_FILE,
+    TIMES_DIR,
     TIMEZONE_STRING,
 )
 
@@ -43,20 +43,24 @@ def get_tz():
 
 
 def load_prayer_times() -> dict[str, dict[str, str]]:
-    """Load {YYYY-MM-DD: {prayer: 'HH:MM'}} from TIMES_FILE. Exits if unusable."""
-    try:
-        with open(TIMES_FILE) as f:
-            data = json.load(f)
-    except (OSError, json.JSONDecodeError) as e:
-        LOG.error("❌ Could not read prayer times from %s: %s", TIMES_FILE, e)
-        sys.exit(1)
-    times = data.get("times")
-    if not isinstance(times, dict) or not times:
-        LOG.error("❌ No 'times' entries in %s", TIMES_FILE)
+    """Merge {YYYY-MM-DD: {prayer: 'HH:MM'}} from every *.json in TIMES_DIR. Exits if unusable."""
+    files = sorted(TIMES_DIR.glob("*.json"))
+    times: dict[str, dict[str, str]] = {}
+    data: dict = {}
+    for path in files:
+        try:
+            with open(path) as f:
+                data = json.load(f)
+            times.update(data["times"])
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            LOG.error("❌ Could not read prayer times from %s: %s", path, e)
+            sys.exit(1)
+    if not times:
+        LOG.error("❌ No prayer times in %s", TIMES_DIR)
         sys.exit(1)
     LOG.info(
-        "📖 Loaded %d days (%s → %s) for %s, %s",
-        len(times), min(times), max(times),
+        "📖 Loaded %d days (%s → %s) from %s for %s, %s",
+        len(times), min(times), max(times), ", ".join(p.name for p in files),
         data.get("location", "?"), data.get("method", "?"),
     )
     return times
@@ -132,7 +136,7 @@ def reused_entry(all_times: dict, day: str) -> dict[str, str] | None:
     if not same_day:
         return None
     src = max(same_day)
-    LOG.warning("⚠️ %s is not in %s, reusing %s", day, TIMES_FILE, src)
+    LOG.warning("⚠️ %s is not in %s, reusing %s", day, TIMES_DIR, src)
     tz, src_date, target = get_tz(), date.fromisoformat(src), date.fromisoformat(day)
     entry = {}
     for prayer, hh_mm in all_times[src].items():
@@ -255,7 +259,7 @@ def main() -> None:
     timings = timings_for(all_times, today)
     if not timings:
         LOG.error("❌ %s is not in %s — regenerate it with tools/extract_mawaqit_pdf.py",
-                  today, TIMES_FILE)
+                  today, TIMES_DIR)
         sys.exit(1)
     LOG.info("🕌 Today (%s): %s", today, timings)
     tomorrow_timings = timings_for(all_times, (now.date() + timedelta(days=1)).isoformat())
@@ -287,7 +291,7 @@ def main() -> None:
             )
             last_day = today
             if not timings:
-                LOG.error("❌ No prayer times for %s — regenerate %s", today, TIMES_FILE)
+                LOG.error("❌ No prayer times for %s — regenerate %s", today, TIMES_DIR)
         if not timings:
             continue
 

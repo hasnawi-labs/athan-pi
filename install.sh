@@ -16,9 +16,9 @@ if [[ "${1:-}" == "--system" ]]; then
   SYSTEM_INSTALL=true
 fi
 
-if [[ ! -f "$REPO_ROOT/prayer-times.json" ]]; then
-  echo "Error: prayer-times.json not found in $REPO_ROOT"
-  echo "Generate it with: python3 tools/extract_prayer_times.py <screenshots>"
+if ! compgen -G "$REPO_ROOT/prayer-times/json/*.json" > /dev/null; then
+  echo "Error: no prayer-times/json/<year>.json in $REPO_ROOT"
+  echo "Generate one with: python3 tools/extract_mawaqit_pdf.py prayer-times/pdf/<year>.pdf"
   exit 1
 fi
 

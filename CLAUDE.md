@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Athan-Pi is a prayer times alert system for headless Linux devices (primarily Raspberry Pi). Prayer times for the whole year live in `prayer-times.json`, taken from Seituna Moschee's yearly Mawaqit calendar PDF; the app plays the corresponding athan MP3 at each prayer time using `ffplay`. The athan itself needs no network and no third-party packages: standard library only.
+Athan-Pi is a prayer times alert system for headless Linux devices (primarily Raspberry Pi). Prayer times live in `prayer-times/json/<year>.json`, extracted from Seituna Moschee's yearly Mawaqit calendar PDF (archived beside it as `prayer-times/pdf/<year>.pdf`); the app plays the corresponding athan MP3 at each prayer time using `ffplay`. The athan itself needs no network and no third-party packages: standard library only.
 
 ## Setup & Running
 
@@ -12,7 +12,7 @@ Athan-Pi is a prayer times alert system for headless Linux devices (primarily Ra
 # Run (no venv, no install step)
 python3 run_athan.py
 
-# Self-checks (prayer-times.json and scheduling; remote playback, no audio or network)
+# Self-checks (prayer-times/json and scheduling; remote playback, no audio or network)
 python3 test_athan.py && python3 test_remote.py
 
 # Test audio playback (plays athan immediately, then runs normally)
@@ -40,17 +40,17 @@ sudo journalctl -u athan-pi -f
 
 ## Architecture
 
-**Core loop** (`run_athan.py`): Loads `prayer-times.json` at startup, then ticks every 5 seconds checking if the current time matches one of today's prayer times. On match, plays `athan-audio/<prayer>.mp3` via `ffplay`. There's a 15-second play window to handle tick timing imprecision. At midnight it switches to the next day's entry.
+**Core loop** (`run_athan.py`): Loads and merges every `prayer-times/json/*.json` at startup, then ticks every 5 seconds checking if the current time matches one of today's prayer times. On match, plays `athan-audio/<prayer>.mp3` via `ffplay`. There's a 15-second play window to handle tick timing imprecision. At midnight it switches to the next day's entry.
 
-**Prayer times** (`prayer-times.json`): `{"location", "method", "source", "times": {"YYYY-MM-DD": {"Fajr": "HH:MM", ...}}}`. Times are local wall-clock (DST already baked in), so they are compared directly against `datetime.now(tz)`. Currently covers all of 2026 for Berlin (Seituna Moschee). The app warns at startup when fewer than 30 days remain. Past the table's end, `timings_for` reuses the same date from the table's latest year (28 Feb for 29 Feb), keeping each time's UTC instant so the hour moves where DST dates differ between years.
+**Prayer times** (`prayer-times/json/<year>.json`, one file per year): `{"location", "method", "source", "times": {"YYYY-MM-DD": {"Fajr": "HH:MM", ...}}}`. Times are local wall-clock (DST already baked in), so they are compared directly against `datetime.now(tz)`. Currently covers all of 2026 for Berlin (Seituna Moschee). The app warns at startup when fewer than 30 days remain. Past the table's end, `timings_for` reuses the same date from the table's latest year (28 Feb for 29 Feb), keeping each time's UTC instant so the hour moves where DST dates differ between years.
 
-**Extraction** (macOS only): `tools/extract_mawaqit_pdf.py` reads a Mawaqit yearly calendar PDF (the current source) through PDFKit's embedded text, no OCR; it drops rows dated outside their page's month and aborts unless every day is present with its six times in order. `tools/extract_prayer_times.py`: OCRs IslamicFinder monthly screenshots via the system Vision framework (inline Swift, no pip deps) and writes `prayer-times.json`. Every row is validated against the real calendar — weekday, day-of-month, row count — so a misread digit aborts instead of silently shifting a month; the year is auto-detected from the weekday columns. Day-to-day jumps beyond a few minutes print warnings (real ones occur at DST switches and at Berlin's summer twilight clamp, ~1 May and ~13 Aug).
+**Extraction** (macOS only): `tools/extract_mawaqit_pdf.py` reads a Mawaqit yearly calendar PDF (the current source) through PDFKit's embedded text, no OCR; it drops rows dated outside their page's month and aborts unless every day is present with its six times in order. `tools/extract_prayer_times.py`: OCRs IslamicFinder monthly screenshots via the system Vision framework (inline Swift, no pip deps) and writes `prayer-times/json/<year>.json` (both tools default there). Every row is validated against the real calendar — weekday, day-of-month, row count — so a misread digit aborts instead of silently shifting a month; the year is auto-detected from the weekday columns. Day-to-day jumps beyond a few minutes print warnings (real ones occur at DST switches and at Berlin's summer twilight clamp, ~1 May and ~13 Aug).
 
 **Key files:**
 - `run_athan.py` — main entry point; scheduling, playback, and counter logic
 - `config.py` — settings from environment variables with defaults
-- `tools/extract_mawaqit_pdf.py`: Mawaqit calendar PDF → `prayer-times.json`
-- `tools/extract_prayer_times.py` — screenshots → `prayer-times.json`
+- `tools/extract_mawaqit_pdf.py`: `prayer-times/pdf/<year>.pdf` → `prayer-times/json/<year>.json`
+- `tools/extract_prayer_times.py` — screenshots → `prayer-times/json/<year>.json`
 - `remote.py`: remote playback from media-center, the speaker coordinator and sync worker
 - `test_athan.py`, `test_remote.py`: runnable self-checks
 
@@ -64,7 +64,7 @@ All configuration is via environment variables (see `config.py`):
 | Variable | Default | Description |
 |---|---|---|
 | `ATHAN_TIMEZONE` | `Europe/Berlin` | Timezone the prayer times are in |
-| `ATHAN_TIMES_FILE` | `./prayer-times.json` | Extracted prayer times |
+| `ATHAN_TIMES_DIR` | `./prayer-times/json` | One `<year>.json` per year, all loaded and merged |
 | `ATHAN_AUDIO_DIR` | `./athan-audio` | Directory containing MP3 files |
 | `ATHAN_TEST_PLAY` | — | Prayer name to play immediately at startup |
 | `ATHAN_OVERRIDE_<PRAYER>` | — | Override a prayer time (e.g. `ATHAN_OVERRIDE_FAJR=10:00`) |

@@ -1,7 +1,7 @@
 # athan-pi
 
 Plays the athan at Fajr, Dhuhr, Asr, Maghrib, and Isha. Prayer times come from
-`prayer-times.json`, a full year from the Seituna Moschee (Berlin) calendar.
+`prayer-times/`, a year per file from the Seituna Moschee (Berlin) calendar.
 No API, no network, no dependencies.
 
 ## Requirements
@@ -13,23 +13,28 @@ No API, no network, no dependencies.
 
 ## Prayer times
 
-`prayer-times.json` holds one entry per day:
+Each year is archived as two files: the mosque's calendar as published,
+`prayer-times/pdf/<year>.pdf`, and what the app reads, `prayer-times/json/<year>.json`,
+with one entry per day:
 
 ```json
 "2026-09-01": {"Fajr": "04:08", "Dhuhr": "13:07", "Asr": "16:51", "Maghrib": "19:57", "Isha": "21:58"}
 ```
 
-Times are local wall-clock, so DST is already baked in. The file ships with all
-of 2026 for Berlin, from Seituna Moschee's yearly Mawaqit calendar PDF; the app
-warns during startup once fewer than 30 days remain. If the year runs out anyway,
-each day reuses the same date from the table (the sun is within about a minute of
-where it was), moved by an hour where the two years' clock changes differ.
+Times are local wall-clock, so DST is already baked in. The app loads every year
+in `prayer-times/json/` and warns during startup once fewer than 30 days remain.
+If the last year runs out anyway, each day reuses the same date from the latest
+year (the sun is within about a minute of where it was), moved by an hour where
+the two years' clock changes differ.
 
-For a new year, download the mosque's calendar PDF and run, **on macOS**:
+For a new year, save the mosque's calendar PDF as `prayer-times/pdf/<year>.pdf`
+and run, **on macOS**:
 
 ```bash
-python3 tools/extract_mawaqit_pdf.py prayer-calendar.pdf -o prayer-times.json
+python3 tools/extract_mawaqit_pdf.py prayer-times/pdf/2027.pdf
 ```
+
+That writes `prayer-times/json/2027.json`; commit both files.
 
 It reads the PDF's embedded text with PDFKit (no OCR) and refuses to write
 unless every day is present with its times in order.
@@ -39,7 +44,7 @@ Alternatively, save the monthly tables from
 month) and run, **on macOS**:
 
 ```bash
-python3 tools/extract_prayer_times.py ~/Downloads/Athan/*.PNG -o prayer-times.json
+python3 tools/extract_prayer_times.py ~/Downloads/Athan/*.PNG
 ```
 
 The tool OCRs the screenshots with the macOS Vision framework and checks every
@@ -57,7 +62,7 @@ python run_athan.py
 
 The script will:
 
-1. Load `prayer-times.json` and log today’s timings on startup.
+1. Load every year in `prayer-times/json/` and log today’s timings on startup.
 2. Every 5 seconds, check the current time; when it reaches a prayer time, play the matching file from `athan-audio/` once via `ffplay -nodisp -autoexit <file>`.
 3. Switch to the new day’s times on the first tick after midnight, so they’re ready before Fajr.
 
@@ -70,7 +75,7 @@ Edit `config.py` or set environment variables:
 | Variable            | Default         | Description                          |
 |---------------------|-----------------|--------------------------------------|
 | `ATHAN_TIMEZONE`    | Europe/Berlin   | Timezone the prayer times are in     |
-| `ATHAN_TIMES_FILE`  | `./prayer-times.json` | Extracted prayer times         |
+| `ATHAN_TIMES_DIR`   | `./prayer-times/json` | One `<year>.json` per year, all loaded |
 | `ATHAN_AUDIO_DIR`   | `./athan-audio` | Directory containing the .mp3 files  |
 | `ATHAN_SKIP`        | *(unset)*       | Comma-separated prayers to skip, e.g. `ATHAN_SKIP=Dhuhr,Asr` |
 | `ATHAN_TEST_PLAY`       | *(unset)*  | If set to a prayer name (Fajr, Dhuhr, Asr, Maghrib, Isha), play that athan once at startup for testing, then run normally. |

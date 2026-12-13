@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
 Turn a mosque's yearly Mawaqit calendar PDF (e.g. Seituna Moschee) into
-prayer-times.json.
+prayer-times/json/<year>.json.
 
 macOS only: the PDF's embedded text is read with the system PDFKit framework via
 a small inline Swift script (no OCR, no pip dependencies, no network).
 
-    python3 tools/extract_mawaqit_pdf.py prayer-calendar.pdf -o prayer-times.json
+    python3 tools/extract_mawaqit_pdf.py prayer-times/pdf/2027.pdf
 
 Each page is one month: a row per day with a YYYY-MM-DD date and six times
 (Fajr, Shuruq, Dhuhr, Asr, Maghrib, Isha), in either column direction. A row
@@ -21,7 +21,7 @@ import re
 import subprocess
 import sys
 
-from extract_prayer_times import check_continuity, write
+from extract_prayer_times import JSON_DIR, check_continuity, write
 
 # Inline Swift: prints "page<TAB>x<TAB>y<TAB>text" per text line.
 PDF_SWIFT = r"""
@@ -98,7 +98,7 @@ def extract(rows):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("pdf", help="Mawaqit yearly calendar PDF")
-    ap.add_argument("-o", "--out", default="prayer-times.json")
+    ap.add_argument("-o", "--out", help="default: prayer-times/json/<year>.json")
     ap.add_argument("--location", default="Berlin")
     ap.add_argument("--method", default="Seituna Moschee (Mawaqit)")
     ap.add_argument("--source", default="Seituna Moschee annual calendar PDF")
@@ -109,8 +109,9 @@ def main():
         sys.exit("Validation failed:\n  " + "\n  ".join(errors))
     for warning in check_continuity(times):
         print(f"⚠️  {warning} (verify against the PDF)", file=sys.stderr)
-    write(args.out, times, args.location, args.method, args.source)
-    print(f"✅ {len(times)} days ({min(times)} → {max(times)}) → {args.out}")
+    out = args.out or JSON_DIR / f"{min(times)[:4]}.json"
+    write(out, times, args.location, args.method, args.source)
+    print(f"✅ {len(times)} days ({min(times)} → {max(times)}) → {out}")
 
 
 if __name__ == "__main__":

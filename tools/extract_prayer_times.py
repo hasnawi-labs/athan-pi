@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-Turn IslamicFinder monthly prayer-time screenshots into prayer-times.json.
+Turn IslamicFinder monthly prayer-time screenshots into prayer-times/json/<year>.json.
 
 macOS only: OCR is done by the system Vision framework via a small inline Swift
 script (no pip dependencies, no API key, no network).
 
-    python3 tools/extract_prayer_times.py ~/Downloads/Athan/*.PNG -o prayer-times.json
+    python3 tools/extract_prayer_times.py ~/Downloads/Athan/*.PNG
 
 Every row is validated against the real calendar (weekday + day-of-month + row
 count), so a misread digit in the date columns fails loudly instead of silently
@@ -19,6 +19,9 @@ import json
 import re
 import subprocess
 import sys
+from pathlib import Path
+
+JSON_DIR = Path(__file__).resolve().parent.parent / "prayer-times" / "json"
 
 # Inline Swift: prints "file<TAB>text<TAB>xmin<TAB>xmax<TAB>y_from_top" per token.
 OCR_SWIFT = r"""
@@ -187,7 +190,7 @@ def check_continuity(times):
 
 
 def write(path, times, location, method, source):
-    """Write prayer-times.json, one day per line."""
+    """Write a prayer-times JSON file, one day per line."""
     with open(path, "w") as f:
         f.write('{\n"location": %s,\n"method": %s,\n"source": %s,\n"times": {\n'
                 % (json.dumps(location), json.dumps(method), json.dumps(source)))
@@ -199,7 +202,7 @@ def write(path, times, location, method, source):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("images", nargs="+", help="IslamicFinder monthly screenshots")
-    ap.add_argument("-o", "--out", default="prayer-times.json")
+    ap.add_argument("-o", "--out", help="default: prayer-times/json/<year>.json")
     ap.add_argument("--year", type=int, help="Gregorian year (default: auto-detect)")
     ap.add_argument("--location", default="Berlin")
     ap.add_argument("--method", default="Muslim World League")
@@ -215,8 +218,9 @@ def main():
     for warning in check_continuity(times):
         print(f"⚠️  {warning} (verify against the screenshot)", file=sys.stderr)
 
-    write(args.out, times, args.location, args.method, "IslamicFinder")
-    print(f"✅ {len(times)} days ({year}) → {args.out}")
+    out = args.out or JSON_DIR / f"{year}.json"
+    write(out, times, args.location, args.method, "IslamicFinder")
+    print(f"✅ {len(times)} days ({year}) → {out}")
 
 
 if __name__ == "__main__":

@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Self-check: python3 test_athan.py"""
 import datetime
-import json
 import os
 from zoneinfo import ZoneInfo
 
-from config import PRAYERS, TIMES_FILE
+from config import PRAYERS
 from run_athan import load_prayer_times, next_prayer_and_delta, parse_time, timings_for
 
 TZ = ZoneInfo("Europe/Berlin")
@@ -17,8 +16,8 @@ def minutes(hhmm):
 
 
 def test_times_file():
-    """The shipped table must be complete, ordered and gap-free."""
-    times = json.load(open(TIMES_FILE))["times"]
+    """The shipped years must be complete, ordered and gap-free."""
+    times = load_prayer_times()
     days = sorted(times)
     for day in days:
         entry = times[day]
