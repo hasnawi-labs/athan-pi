@@ -21,7 +21,9 @@ No API, no network, no dependencies.
 
 Times are local wall-clock, so DST is already baked in. The file ships with all
 of 2026 for Berlin, from Seituna Moschee's yearly Mawaqit calendar PDF; the app
-warns during startup once fewer than 30 days remain.
+warns during startup once fewer than 30 days remain. If the year runs out anyway,
+each day reuses the same date from the table (the sun is within about a minute of
+where it was), moved by an hour where the two years' clock changes differ.
 
 For a new year, download the mosque's calendar PDF and run, **on macOS**:
 

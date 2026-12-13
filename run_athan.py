@@ -14,7 +14,7 @@ import signal
 import subprocess
 import sys
 import time
-from datetime import datetime, timedelta, time as dt_time
+from datetime import date, datetime, timedelta, time as dt_time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -109,7 +109,7 @@ def increment_athan_counter(prayer: str) -> None:
 
 def timings_for(all_times: dict, day: str) -> dict[str, str] | None:
     """Timings for a YYYY-MM-DD date, with ATHAN_OVERRIDE_* applied. None if unknown."""
-    entry = all_times.get(day)
+    entry = all_times.get(day) or reused_entry(all_times, day)
     if not entry:
         return None
     timings = {p: entry[p] for p in PRAYERS if entry.get(p)}
@@ -118,6 +118,31 @@ def timings_for(all_times: dict, day: str) -> dict[str, str] | None:
         LOG.warning("⚠️ %s has no time for: %s", day, ", ".join(missing))
     apply_timing_overrides(timings)
     return timings
+
+
+def reused_entry(all_times: dict, day: str) -> dict[str, str] | None:
+    """Failsafe for a day the table lacks: the same calendar day from its latest year.
+
+    The sun is within about a minute of where it was on that date, but DST starts
+    and ends on different dates each year, so each time keeps its UTC instant
+    (e.g. 28 Mar 2026 was winter time, 28 Mar 2027 is summer time: an hour later).
+    """
+    mmdd = day[5:]
+    same_day = [d for d in all_times if d[5:] in (mmdd, "02-28" if mmdd == "02-29" else mmdd)]
+    if not same_day:
+        return None
+    src = max(same_day)
+    LOG.warning("⚠️ %s is not in %s, reusing %s", day, TIMES_FILE, src)
+    tz, src_date, target = get_tz(), date.fromisoformat(src), date.fromisoformat(day)
+    entry = {}
+    for prayer, hh_mm in all_times[src].items():
+        t = parse_time(hh_mm)
+        if t is None:
+            continue
+        shift = (datetime.combine(target, t, tzinfo=tz).utcoffset()
+                 - datetime.combine(src_date, t, tzinfo=tz).utcoffset())
+        entry[prayer] = (datetime.combine(target, t) + shift).strftime("%H:%M")
+    return entry
 
 
 def apply_timing_overrides(timings: dict[str, str]) -> None:
@@ -229,7 +254,7 @@ def main() -> None:
     today = now.date().isoformat()
     timings = timings_for(all_times, today)
     if not timings:
-        LOG.error("❌ %s is not in %s — regenerate it with tools/extract_prayer_times.py",
+        LOG.error("❌ %s is not in %s — regenerate it with tools/extract_mawaqit_pdf.py",
                   today, TIMES_FILE)
         sys.exit(1)
     LOG.info("🕌 Today (%s): %s", today, timings)
@@ -237,8 +262,8 @@ def main() -> None:
     days_left = (datetime.fromisoformat(max(all_times)).date()
                  - datetime.fromisoformat(today).date()).days
     if days_left < LOW_DATA_DAYS:
-        LOG.warning("⚠️ Prayer times run out in %d days (last: %s). Add next year's screenshots.",
-                    days_left, max(all_times))
+        LOG.warning("⚠️ Prayer times run out in %d days (last: %s); later days reuse the same"
+                    " date from the table. Add next year's calendar.", days_left, max(all_times))
     last_day = today
 
     # Optional: play an arbitrary athan once at startup (for testing)

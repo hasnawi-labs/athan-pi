@@ -35,7 +35,6 @@ def test_times_file():
 def test_lookup_and_overrides():
     times = load_prayer_times()
     day = min(times)
-    assert timings_for(times, "1999-01-01") is None
     assert timings_for(times, day) == times[day]
 
     os.environ["ATHAN_OVERRIDE_FAJR"] = "10:00"
@@ -45,6 +44,20 @@ def test_lookup_and_overrides():
     finally:
         del os.environ["ATHAN_OVERRIDE_FAJR"]
     print("  ✓ lookup + overrides")
+
+
+def test_reuse_last_year():
+    """Days past the table reuse the same date, an hour later where only the new year has DST."""
+    e = {"Fajr": "05:00", "Dhuhr": "12:00", "Asr": "15:00", "Maghrib": "18:00", "Isha": "20:00"}
+    later = {p: f"{int(t[:2]) + 1:02d}:00" for p, t in e.items()}
+    table = {d: e for d in ("2026-02-28", "2026-03-27", "2026-03-28", "2026-10-25")}
+    assert timings_for(table, "2026-03-28") == e
+    assert timings_for(table, "2027-03-27") == e        # winter time both years
+    assert timings_for(table, "2027-03-28") == later    # DST starts 29 Mar 2026, 28 Mar 2027
+    assert timings_for(table, "2027-10-25") == later    # DST ends 25 Oct 2026, 31 Oct 2027
+    assert timings_for(table, "2028-02-29") == e        # leap day falls back to 28 Feb
+    assert timings_for(table, "2027-07-01") is None
+    print("  ✓ reuse last year's table, DST-shifted")
 
 
 def test_next_prayer():
@@ -69,5 +82,6 @@ def test_next_prayer():
 if __name__ == "__main__":
     test_times_file()
     test_lookup_and_overrides()
+    test_reuse_last_year()
     test_next_prayer()
     print("all good ✅")
