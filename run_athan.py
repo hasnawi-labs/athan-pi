@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Athan Pi: read prayer times from prayer-times.json (extracted from IslamicFinder
-screenshots, see tools/extract_prayer_times.py), tick every 5 seconds, and play
+Athan Pi: read prayer times from prayer-times.json (a year of local
+wall-clock times), tick every 5 seconds, and play
 the corresponding audio when each prayer time is reached. Fully offline.
 """
 from __future__ import annotations

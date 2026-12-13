@@ -1,8 +1,8 @@
 # athan-pi
 
 Plays the athan at Fajr, Dhuhr, Asr, Maghrib, and Isha. Prayer times come from
-`prayer-times.json`, a full year extracted from IslamicFinder screenshots — no
-API, no network, no dependencies.
+`prayer-times.json`, a full year from the Seituna Moschee (Berlin) calendar.
+No API, no network, no dependencies.
 
 ## Requirements
 
@@ -20,7 +20,7 @@ API, no network, no dependencies.
 ```
 
 Times are local wall-clock, so DST is already baked in. The file ships with all
-of 2026 for Berlin (Muslim World League); the app warns during startup once
+of 2026 for Berlin, from Seituna Moschee's yearly Mawaqit PDF; the app warns during startup once
 fewer than 30 days remain.
 
 To regenerate it — for a new year or another city — save the monthly tables from

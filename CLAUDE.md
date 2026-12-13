@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Athan-Pi is a prayer times alert system for headless Linux devices (primarily Raspberry Pi). Prayer times for the whole year live in `prayer-times.json`, extracted from IslamicFinder monthly screenshots; the app plays the corresponding athan MP3 at each prayer time using `ffplay`. The athan itself needs no network and no third-party packages: standard library only.
+Athan-Pi is a prayer times alert system for headless Linux devices (primarily Raspberry Pi). Prayer times for the whole year live in `prayer-times.json`, taken from Seituna Moschee's yearly Mawaqit calendar PDF; the app plays the corresponding athan MP3 at each prayer time using `ffplay`. The athan itself needs no network and no third-party packages: standard library only.
 
 ## Setup & Running
 
@@ -42,7 +42,7 @@ sudo journalctl -u athan-pi -f
 
 **Core loop** (`run_athan.py`): Loads `prayer-times.json` at startup, then ticks every 5 seconds checking if the current time matches one of today's prayer times. On match, plays `athan-audio/<prayer>.mp3` via `ffplay`. There's a 15-second play window to handle tick timing imprecision. At midnight it switches to the next day's entry.
 
-**Prayer times** (`prayer-times.json`): `{"location", "method", "source", "times": {"YYYY-MM-DD": {"Fajr": "HH:MM", ...}}}`. Times are local wall-clock (DST already baked in), so they are compared directly against `datetime.now(tz)`. Currently covers all of 2026 for Berlin. The app warns at startup when fewer than 30 days remain.
+**Prayer times** (`prayer-times.json`): `{"location", "method", "source", "times": {"YYYY-MM-DD": {"Fajr": "HH:MM", ...}}}`. Times are local wall-clock (DST already baked in), so they are compared directly against `datetime.now(tz)`. Currently covers all of 2026 for Berlin (Seituna Moschee). The PDF has embedded text, so it was parsed directly; the extraction tool below is for IslamicFinder screenshots. The app warns at startup when fewer than 30 days remain.
 
 **Extraction** (`tools/extract_prayer_times.py`, macOS only): OCRs IslamicFinder monthly screenshots via the system Vision framework (inline Swift, no pip deps) and writes `prayer-times.json`. Every row is validated against the real calendar — weekday, day-of-month, row count — so a misread digit aborts instead of silently shifting a month; the year is auto-detected from the weekday columns. Day-to-day jumps beyond a few minutes print warnings (real ones occur at DST switches and at Berlin's summer twilight clamp, ~1 May and ~13 Aug).
 
