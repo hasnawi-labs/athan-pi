@@ -20,10 +20,19 @@ No API, no network, no dependencies.
 ```
 
 Times are local wall-clock, so DST is already baked in. The file ships with all
-of 2026 for Berlin, from Seituna Moschee's yearly Mawaqit PDF; the app warns during startup once
-fewer than 30 days remain.
+of 2026 for Berlin, from Seituna Moschee's yearly Mawaqit calendar PDF; the app
+warns during startup once fewer than 30 days remain.
 
-To regenerate it — for a new year or another city — save the monthly tables from
+For a new year, download the mosque's calendar PDF and run, **on macOS**:
+
+```bash
+python3 tools/extract_mawaqit_pdf.py prayer-calendar.pdf -o prayer-times.json
+```
+
+It reads the PDF's embedded text with PDFKit (no OCR) and refuses to write
+unless every day is present with its times in order.
+
+Alternatively, save the monthly tables from
 [IslamicFinder](https://www.islamicfinder.org/prayer-times/) (one screenshot per
 month) and run, **on macOS**:
 

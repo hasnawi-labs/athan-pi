@@ -42,13 +42,14 @@ sudo journalctl -u athan-pi -f
 
 **Core loop** (`run_athan.py`): Loads `prayer-times.json` at startup, then ticks every 5 seconds checking if the current time matches one of today's prayer times. On match, plays `athan-audio/<prayer>.mp3` via `ffplay`. There's a 15-second play window to handle tick timing imprecision. At midnight it switches to the next day's entry.
 
-**Prayer times** (`prayer-times.json`): `{"location", "method", "source", "times": {"YYYY-MM-DD": {"Fajr": "HH:MM", ...}}}`. Times are local wall-clock (DST already baked in), so they are compared directly against `datetime.now(tz)`. Currently covers all of 2026 for Berlin (Seituna Moschee). The PDF has embedded text, so it was parsed directly; the extraction tool below is for IslamicFinder screenshots. The app warns at startup when fewer than 30 days remain.
+**Prayer times** (`prayer-times.json`): `{"location", "method", "source", "times": {"YYYY-MM-DD": {"Fajr": "HH:MM", ...}}}`. Times are local wall-clock (DST already baked in), so they are compared directly against `datetime.now(tz)`. Currently covers all of 2026 for Berlin (Seituna Moschee). The app warns at startup when fewer than 30 days remain.
 
-**Extraction** (`tools/extract_prayer_times.py`, macOS only): OCRs IslamicFinder monthly screenshots via the system Vision framework (inline Swift, no pip deps) and writes `prayer-times.json`. Every row is validated against the real calendar — weekday, day-of-month, row count — so a misread digit aborts instead of silently shifting a month; the year is auto-detected from the weekday columns. Day-to-day jumps beyond a few minutes print warnings (real ones occur at DST switches and at Berlin's summer twilight clamp, ~1 May and ~13 Aug).
+**Extraction** (macOS only): `tools/extract_mawaqit_pdf.py` reads a Mawaqit yearly calendar PDF (the current source) through PDFKit's embedded text, no OCR; it drops rows dated outside their page's month and aborts unless every day is present with its six times in order. `tools/extract_prayer_times.py`: OCRs IslamicFinder monthly screenshots via the system Vision framework (inline Swift, no pip deps) and writes `prayer-times.json`. Every row is validated against the real calendar — weekday, day-of-month, row count — so a misread digit aborts instead of silently shifting a month; the year is auto-detected from the weekday columns. Day-to-day jumps beyond a few minutes print warnings (real ones occur at DST switches and at Berlin's summer twilight clamp, ~1 May and ~13 Aug).
 
 **Key files:**
 - `run_athan.py` — main entry point; scheduling, playback, and counter logic
 - `config.py` — settings from environment variables with defaults
+- `tools/extract_mawaqit_pdf.py`: Mawaqit calendar PDF → `prayer-times.json`
 - `tools/extract_prayer_times.py` — screenshots → `prayer-times.json`
 - `remote.py`: remote playback from media-center, the speaker coordinator and sync worker
 - `test_athan.py`, `test_remote.py`: runnable self-checks

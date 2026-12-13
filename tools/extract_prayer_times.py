@@ -186,6 +186,16 @@ def check_continuity(times):
     return warnings
 
 
+def write(path, times, location, method, source):
+    """Write prayer-times.json, one day per line."""
+    with open(path, "w") as f:
+        f.write('{\n"location": %s,\n"method": %s,\n"source": %s,\n"times": {\n'
+                % (json.dumps(location), json.dumps(method), json.dumps(source)))
+        f.write(",\n".join(f'  {json.dumps(d)}: {json.dumps(times[d])}'
+                           for d in sorted(times)))
+        f.write("\n}\n}\n")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("images", nargs="+", help="IslamicFinder monthly screenshots")
@@ -205,12 +215,7 @@ def main():
     for warning in check_continuity(times):
         print(f"⚠️  {warning} (verify against the screenshot)", file=sys.stderr)
 
-    with open(args.out, "w") as f:
-        f.write('{\n"location": %s,\n"method": %s,\n"source": "IslamicFinder",\n"times": {\n'
-                % (json.dumps(args.location), json.dumps(args.method)))
-        f.write(",\n".join(f'  {json.dumps(d)}: {json.dumps(times[d])}'
-                           for d in sorted(times)))
-        f.write("\n}\n}\n")
+    write(args.out, times, args.location, args.method, "IslamicFinder")
     print(f"✅ {len(times)} days ({year}) → {args.out}")
 
 
