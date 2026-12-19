@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Self-check: python3 test_athan.py"""
 import datetime
+import http.server
 import os
+import threading
+import time
 from zoneinfo import ZoneInfo
 
+import remote
 from config import PRAYERS
-from run_athan import load_prayer_times, next_prayer_and_delta, parse_time, timings_for
+from run_athan import load_prayer_times, next_prayer_and_delta, parse_time, start_heartbeat, timings_for
 
 TZ = ZoneInfo("Europe/Berlin")
 
@@ -78,9 +82,34 @@ def test_next_prayer():
     print("  ✓ next prayer + midnight rollover")
 
 
+def test_heartbeat():
+    """It keeps beating after a failed beat, with the User-Agent Cloudflare lets through."""
+    hits = []
+
+    class Push(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            hits.append(self.headers["User-Agent"])
+            self.send_response(500 if len(hits) == 1 else 200)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Push)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    start_heartbeat(f"http://127.0.0.1:{server.server_port}/api/push/token", 0.05)
+    deadline = time.monotonic() + 5
+    while len(hits) < 3 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert len(hits) >= 3, hits
+    assert set(hits) == {remote.USER_AGENT}, hits
+    print("  ✓ heartbeat keeps beating through a failure")
+
+
 if __name__ == "__main__":
     test_times_file()
     test_lookup_and_overrides()
     test_reuse_last_year()
     test_next_prayer()
+    test_heartbeat()
     print("all good ✅")

@@ -13,7 +13,9 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
+import urllib.request
 from datetime import date, datetime, timedelta, time as dt_time
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -21,6 +23,8 @@ from zoneinfo import ZoneInfo
 import remote
 from config import (
     ATHAN_AUDIO_DIR,
+    HEARTBEAT_INTERVAL,
+    HEARTBEAT_URL,
     PRAYERS,
     SKIP_PRAYERS,
     TIMES_DIR,
@@ -233,6 +237,21 @@ def play_athan(prayer: str) -> bool:
         return False
 
 
+def start_heartbeat(url: str, interval: float) -> None:
+    """GET url every interval seconds from a daemon thread."""
+    def beat() -> None:
+        while True:
+            try:
+                request = urllib.request.Request(url, headers={"User-Agent": remote.USER_AGENT})
+                with urllib.request.urlopen(request, timeout=10) as response:
+                    LOG.info("💓 Heartbeat sent (HTTP %d)", response.status)
+            except Exception as e:
+                LOG.warning("⚠️ Heartbeat failed: %s", e)
+            time.sleep(interval)
+
+    threading.Thread(target=beat, name="heartbeat", daemon=True).start()
+
+
 def main() -> None:
     if not shutil.which("ffplay"):
         LOG.error("❌ ffplay not found. Install ffmpeg (e.g. apt install ffmpeg).")
@@ -269,6 +288,10 @@ def main() -> None:
         LOG.warning("⚠️ Prayer times run out in %d days (last: %s); later days reuse the same"
                     " date from the table. Add next year's calendar.", days_left, max(all_times))
     last_day = today
+
+    if HEARTBEAT_URL:
+        start_heartbeat(HEARTBEAT_URL, HEARTBEAT_INTERVAL)
+        LOG.info("💓 Heartbeat every %gs", HEARTBEAT_INTERVAL)
 
     # Optional: play an arbitrary athan once at startup (for testing)
     test_prayer = os.environ.get("ATHAN_TEST_PLAY", "").strip()

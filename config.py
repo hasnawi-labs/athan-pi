@@ -45,3 +45,7 @@ REMOTE_STATE_DIR = os.environ.get("REMOTE_STATE_DIR") or os.environ.get(
     "STATE_DIRECTORY", str(Path.home() / ".local" / "state" / "athan-pi")
 )
 REMOTE_MAX_MB = int(os.environ.get("REMOTE_MAX_MB", "1024"))  # largest track it will download
+
+# Off while HEARTBEAT_URL is unset. Not ATHAN_*: the URL holds a token and run_athan.py logs every ATHAN_* variable.
+HEARTBEAT_URL = os.environ.get("HEARTBEAT_URL", "")
+HEARTBEAT_INTERVAL = float(os.environ.get("HEARTBEAT_INTERVAL", "57"))

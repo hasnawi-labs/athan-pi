@@ -80,6 +80,8 @@ Edit `config.py` or set environment variables:
 | `ATHAN_SKIP`        | *(unset)*       | Comma-separated prayers to skip, e.g. `ATHAN_SKIP=Dhuhr,Asr` |
 | `ATHAN_TEST_PLAY`       | *(unset)*  | If set to a prayer name (Fajr, Dhuhr, Asr, Maghrib, Isha), play that athan once at startup for testing, then run normally. |
 | `ATHAN_OVERRIDE_<PRAYER>` | *(unset)*  | Override a prayer time for testing. e.g. `ATHAN_OVERRIDE_DHUHR=14:30` (HH:MM). Prayer names: Fajr, Dhuhr, Asr, Maghrib, Isha. |
+| `HEARTBEAT_URL`     | *(unset)*       | URL to GET every `HEARTBEAT_INTERVAL` seconds, e.g. an Uptime Kuma push URL. Off while unset. |
+| `HEARTBEAT_INTERVAL` | `57`           | Seconds between heartbeats           |
 
 Use the timezone the prayer times were generated for (e.g. `Europe/Berlin`), so “now” is compared against the same wall clock.
 

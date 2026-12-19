@@ -69,6 +69,8 @@ All configuration is via environment variables (see `config.py`):
 | `ATHAN_TEST_PLAY` | — | Prayer name to play immediately at startup |
 | `ATHAN_OVERRIDE_<PRAYER>` | — | Override a prayer time (e.g. `ATHAN_OVERRIDE_FAJR=10:00`) |
 | `ATHAN_SKIP` | — | Comma-separated prayers to skip (e.g. `ATHAN_SKIP=Dhuhr,Asr`) |
+| `HEARTBEAT_URL` | — | URL to GET every `HEARTBEAT_INTERVAL` seconds (e.g. an Uptime Kuma push URL); off while unset |
+| `HEARTBEAT_INTERVAL` | `57` | Seconds between heartbeats |
 
 Prayer names: `Fajr`, `Dhuhr`, `Asr`, `Maghrib`, `Isha`
 
