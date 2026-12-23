@@ -138,7 +138,8 @@
       "next": [
         "7c3d9e2f-1a4b-4c5d-9e6f-2a3b4c5d6e7f"
       ],
-      "autoplay": true
+      "autoplay": true,
+      "repeat": false
     }
   },
   "browser_stop_request": {

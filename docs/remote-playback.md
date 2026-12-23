@@ -123,7 +123,7 @@ JSON `{"detail": "<code>"}`. `400 unsupported_protocol`, `401 unauthenticated`,
 `GET /media/remote/devices` lists devices the user may see: `id`, `name`, `online`,
 `last_seen`, `playback` (the latest report, or `null`), `pending` (a queued or
 dispatched command, or `null`), `last_command` (the most recent finished command),
-`queue` and `previous` (below), and `can_control` (whether this user holds a grant for it).
+`queue`, `previous` and `repeat` (below), and `can_control` (whether this user holds a grant for it).
 
 `POST /media/remote/devices/{device_id}/commands` with `request_id` (a UUID the client
 makes, reused on retry) and either `{"action": "play", "media_id", "start_at"?, "context"?}`
@@ -132,7 +132,7 @@ queued command. A Pause sent before its Play was delivered waits behind it; a St
 `start_at` (optional, seconds, 0 to under 86400) starts the track part-way in, so a phone
 or browser can hand over where it was. Items the list starts always start at the beginning.
 `context` (optional) is the list the Play came from, as the app's player would walk it:
-`{"back": [media_id, ...], "next": [media_id, ...], "autoplay": true}`, at most 200 each.
+`{"back": [media_id, ...], "next": [media_id, ...], "autoplay": true, "repeat": false}`, at most 200 each.
 It replaces the speaker's list (below); ids that are gone or not playable are dropped.
 Acceptance does not mean playback started: poll the command or the device.
 
@@ -154,6 +154,11 @@ same grant as Play.
 - When a track ends the next one starts only if the list's `autoplay` is on (it is unless
   a Play's `context` turned it off). Off, the speaker waits after each track for Next,
   and its list stays however long that takes.
+- With `repeat` on, a track that `finished` starts again from the beginning, as a new
+  Play, whatever `autoplay` says, and Up Next waits. `PUT
+  /media/remote/devices/{device_id}/repeat` with `{"on": true}` or `{"on": false}` sets it
+  (same grant as Play; `409 nothing_playing` when there is no track to repeat). Next and
+  Previous move on and the new track repeats; a Stop, or a track that fails, turns it off.
 - A queued item refused `device_busy` goes back to the head of the queue. A person's own
   Play is never retried, and if the Pi refuses it, its list is dropped.
 - The queue is cleared when the session before it ended `crashed` or `shutdown`, or
@@ -176,6 +181,6 @@ the Pi, or `expired`, `superseded` (a Stop arrived before the Play was delivered
 Errors: `401 unauthenticated`, `403 forbidden`, `404 unknown_device`,
 `404 media_not_found`, `404 not_found` (a Stop whose target is not a Play on this
 device), `409 device_offline`, `409 device_busy` (with `source` and `state`),
-`409 request_id_reused`, `409 nothing_next`, `409 nothing_back`, `415 unsupported_media`,
+`409 request_id_reused`, `409 nothing_next`, `409 nothing_back`, `409 nothing_playing`, `415 unsupported_media`,
 `422 bad_command` (a Play without `media_id`, or a Stop with `media_id`, `start_at`,
 `context` or no `target_command_id`), `422` for any other malformed body.
