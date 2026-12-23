@@ -5,6 +5,9 @@ Description=Athan Pi – prayer times and athan playback
 Type=simple
 User=INSTALL_USER
 WorkingDirectory=REPO_ROOT
+# Wait for NTP before starting (no RTC on a Pi); after 180s start anyway, so an offline Pi still runs.
+ExecStartPre=/bin/sh -c 'timeout 180 sh -c "until [ -e /run/systemd/timesync/synchronized ]; do sleep 2; done" || echo "clock not synced after 180s, starting anyway"'
+TimeoutStartSec=200
 ExecStart=/usr/bin/python3 run_athan.py
 Restart=on-failure
 RestartSec=10
