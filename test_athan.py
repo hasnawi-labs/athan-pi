@@ -3,13 +3,15 @@
 import datetime
 import http.server
 import os
+import subprocess
+import sys
 import threading
 import time
 from zoneinfo import ZoneInfo
 
 import remote
 from config import PRAYERS
-from run_athan import load_prayer_times, next_prayer_and_delta, parse_time, start_heartbeat, timings_for
+from run_athan import audio_path, load_prayer_times, next_prayer_and_delta, parse_time, start_heartbeat, timings_for
 
 TZ = ZoneInfo("Europe/Berlin")
 
@@ -82,6 +84,19 @@ def test_next_prayer():
     print("  ✓ next prayer + midnight rollover")
 
 
+def test_athan_files():
+    """Every prayer's assigned file ships, and ATHAN_AUDIO_<PRAYER> reassigns just that one."""
+    for prayer in PRAYERS:
+        assert audio_path(prayer).is_file(), f"{prayer}: {audio_path(prayer)} missing"
+    out = subprocess.run(
+        [sys.executable, "-c", "import config; print(config.ATHAN_FILES['Asr'], config.ATHAN_FILES['Isha'])"],
+        env={**os.environ, "ATHAN_AUDIO_ASR": "other.mp3", "ATHAN_AUDIO_ISHA": ""},
+        cwd=os.path.dirname(os.path.abspath(__file__)), check=True, capture_output=True, text=True,
+    ).stdout.split()
+    assert out == ["other.mp3", "nuaina.mp3"], out
+    print("  ✓ athan file per prayer")
+
+
 def test_heartbeat():
     """It keeps beating after a failed beat, with the User-Agent Cloudflare lets through."""
     hits = []
@@ -111,5 +126,6 @@ if __name__ == "__main__":
     test_lookup_and_overrides()
     test_reuse_last_year()
     test_next_prayer()
+    test_athan_files()
     test_heartbeat()
     print("all good ✅")

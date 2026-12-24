@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 import remote
 from config import (
     ATHAN_AUDIO_DIR,
+    ATHAN_FILES,
     HEARTBEAT_INTERVAL,
     HEARTBEAT_URL,
     PRAYERS,
@@ -210,14 +211,14 @@ def next_prayer_and_delta(
 
 
 def audio_path(prayer: str) -> Path:
-    """Path to mp3 for prayer (e.g. Fajr -> athan-audio/fajr.mp3)."""
-    return ATHAN_AUDIO_DIR / f"{prayer.lower()}.mp3"
+    """Path to the audio file assigned to this prayer in ATHAN_FILES."""
+    return ATHAN_AUDIO_DIR / ATHAN_FILES[prayer]
 
 
 def play_athan(prayer: str) -> bool:
     """Run ffplay for the prayer's audio file. Return True if played."""
     path = audio_path(prayer)
-    if not path.exists():
+    if not path.is_file():
         LOG.warning("⚠️ Audio file missing: %s", path)
         return False
     try:
@@ -267,6 +268,10 @@ def main() -> None:
         LOG.info("🔧 ATHAN_* env vars: %s", athan_env)
     if SKIP_PRAYERS:
         LOG.info("⏭️ Skipping prayers: %s", sorted(SKIP_PRAYERS))
+    LOG.info("🎵 Athan files: %s", ATHAN_FILES)
+    for prayer in PRAYERS:
+        if prayer not in SKIP_PRAYERS and not audio_path(prayer).is_file():
+            LOG.error("❌ %s will not play, audio file missing: %s", prayer, audio_path(prayer))
 
     try:
         remote.start_worker()
