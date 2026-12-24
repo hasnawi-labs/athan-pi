@@ -1,6 +1,7 @@
 """
 Configuration for Athan Pi: timezone, prayer times file, and audio paths.
-Override via environment: ATHAN_TIMEZONE, ATHAN_TIMES_DIR, ATHAN_AUDIO_DIR, ATHAN_SKIP.
+Override via environment: ATHAN_TIMEZONE, ATHAN_TIMES_DIR, ATHAN_AUDIO_DIR,
+ATHAN_AUDIO_<PRAYER>, ATHAN_SKIP.
 """
 import os
 from pathlib import Path
@@ -15,13 +16,24 @@ TIMES_DIR = Path(
     os.environ.get("ATHAN_TIMES_DIR", str(BASE_DIR / "prayer-times" / "json"))
 ).resolve()
 
-# Path to athan audio files (fajr.mp3, dhuhr.mp3, etc.)
+# Path to athan audio files
 ATHAN_AUDIO_DIR = Path(
     os.environ.get("ATHAN_AUDIO_DIR", str(BASE_DIR / "athan-audio"))
 ).resolve()
 
-# Prayer names we play and their audio filenames (lowercase + .mp3)
 PRAYERS = ("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
+
+ATHAN_FILES = {
+    "Fajr": "umawi-fajr.mp3",
+    "Dhuhr": "abdulbaset.mp3",
+    "Asr": "aqsa.mp3",
+    "Maghrib": "umawi-group.mp3",
+    "Isha": "nuaina.mp3",
+}
+ATHAN_FILES = {
+    p: os.environ.get(f"ATHAN_AUDIO_{p.upper()}", "").strip() or f
+    for p, f in ATHAN_FILES.items()
+}
 
 # Prayers to skip (comma-separated, e.g. ATHAN_SKIP=Dhuhr,Asr)
 _skip_raw = os.environ.get("ATHAN_SKIP", "")

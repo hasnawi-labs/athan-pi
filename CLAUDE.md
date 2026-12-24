@@ -40,7 +40,7 @@ sudo journalctl -u athan-pi -f
 
 ## Architecture
 
-**Core loop** (`run_athan.py`): Loads and merges every `prayer-times/json/*.json` at startup, then ticks every 5 seconds checking if the current time matches one of today's prayer times. On match, plays `athan-audio/<prayer>.mp3` via `ffplay`. There's a 15-second play window to handle tick timing imprecision. At midnight it switches to the next day's entry.
+**Core loop** (`run_athan.py`): Loads and merges every `prayer-times/json/*.json` at startup, then ticks every 5 seconds checking if the current time matches one of today's prayer times. On match, plays the file assigned to that prayer (`ATHAN_FILES` in `config.py`) from `athan-audio/` via `ffplay`. There's a 15-second play window to handle tick timing imprecision. At midnight it switches to the next day's entry.
 
 **Prayer times** (`prayer-times/json/<year>.json`, one file per year): `{"location", "method", "source", "times": {"YYYY-MM-DD": {"Fajr": "HH:MM", ...}}}`. Times are local wall-clock (DST already baked in), so they are compared directly against `datetime.now(tz)`. Currently covers all of 2026 for Berlin (Seituna Moschee). The app warns at startup when fewer than 30 days remain. Past the table's end, `timings_for` reuses the same date from the table's latest year (28 Feb for 29 Feb), keeping each time's UTC instant so the hour moves where DST dates differ between years.
 
@@ -66,6 +66,7 @@ All configuration is via environment variables (see `config.py`):
 | `ATHAN_TIMEZONE` | `Europe/Berlin` | Timezone the prayer times are in |
 | `ATHAN_TIMES_DIR` | `./prayer-times/json` | One `<year>.json` per year, all loaded and merged |
 | `ATHAN_AUDIO_DIR` | `./athan-audio` | Directory containing MP3 files |
+| `ATHAN_AUDIO_<PRAYER>` | `ATHAN_FILES` in `config.py` | File in `ATHAN_AUDIO_DIR` for that prayer (e.g. `ATHAN_AUDIO_FAJR=umawi-fajr.mp3`) |
 | `ATHAN_TEST_PLAY` | — | Prayer name to play immediately at startup |
 | `ATHAN_OVERRIDE_<PRAYER>` | — | Override a prayer time (e.g. `ATHAN_OVERRIDE_FAJR=10:00`) |
 | `ATHAN_SKIP` | — | Comma-separated prayers to skip (e.g. `ATHAN_SKIP=Dhuhr,Asr`) |
@@ -74,7 +75,7 @@ All configuration is via environment variables (see `config.py`):
 
 Prayer names: `Fajr`, `Dhuhr`, `Asr`, `Maghrib`, `Isha`
 
-Audio files must be named `<lowercase_prayer>.mp3` (e.g. `fajr.mp3`). Fajr also supports `fajr-2.mp3` as an alternate.
+To change which athan a prayer plays, edit `ATHAN_FILES` in `config.py` or set `ATHAN_AUDIO_<PRAYER>`, then restart. A missing file is logged as an error at startup.
 
 ### Remote playback (optional)
 

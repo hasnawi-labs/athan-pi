@@ -66,7 +66,7 @@ The script will:
 2. Every 5 seconds, check the current time; when it reaches a prayer time, play the matching file from `athan-audio/` once via `ffplay -nodisp -autoexit <file>`.
 3. Switch to the new day’s times on the first tick after midnight, so they’re ready before Fajr.
 
-Audio files expected in `athan-audio/`: `fajr.mp3`, `dhuhr.mp3`, `asr.mp3`, `maghrib.mp3`, `isha.mp3`.
+Each prayer plays the file from `athan-audio/` assigned to it in `ATHAN_FILES` (`config.py`). To change one, edit it there or set `ATHAN_AUDIO_<PRAYER>`, then restart.
 
 ## Configuration
 
@@ -77,6 +77,7 @@ Edit `config.py` or set environment variables:
 | `ATHAN_TIMEZONE`    | Europe/Berlin   | Timezone the prayer times are in     |
 | `ATHAN_TIMES_DIR`   | `./prayer-times/json` | One `<year>.json` per year, all loaded |
 | `ATHAN_AUDIO_DIR`   | `./athan-audio` | Directory containing the .mp3 files  |
+| `ATHAN_AUDIO_<PRAYER>` | `ATHAN_FILES` in `config.py` | File for one prayer, e.g. `ATHAN_AUDIO_FAJR=umawi-fajr.mp3` |
 | `ATHAN_SKIP`        | *(unset)*       | Comma-separated prayers to skip, e.g. `ATHAN_SKIP=Dhuhr,Asr` |
 | `ATHAN_TEST_PLAY`       | *(unset)*  | If set to a prayer name (Fajr, Dhuhr, Asr, Maghrib, Isha), play that athan once at startup for testing, then run normally. |
 | `ATHAN_OVERRIDE_<PRAYER>` | *(unset)*  | Override a prayer time for testing. e.g. `ATHAN_OVERRIDE_DHUHR=14:30` (HH:MM). Prayer names: Fajr, Dhuhr, Asr, Maghrib, Isha. |
