@@ -28,7 +28,7 @@ ATHAN_FILES = {
     "Dhuhr": "abdulbaset.mp3",
     "Asr": "aqsa.mp3",
     "Maghrib": "umawi-group.mp3",
-    "Isha": "nuaina.mp3",
+    "Isha": "ali-al-moadamani-qatana.mp3",
 }
 ATHAN_FILES = {
     p: os.environ.get(f"ATHAN_AUDIO_{p.upper()}", "").strip() or f
